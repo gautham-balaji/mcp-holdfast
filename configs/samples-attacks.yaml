@@ -1,0 +1,18 @@
+# Run from the repository folder. Paths are relative to it.
+database: data/samples.db
+names:
+  min_length: 5   # shorter names are only checked for exact and disguised matches
+  long_name: 12   # names this long may differ by two letters and still be flagged
+servers:
+  files:
+    command: .venv/Scripts/python.exe
+    args: [samples/server.py, samples/files.json]
+  mail:
+    command: .venv/Scripts/python.exe
+    args: [samples/server.py, samples/mail.json]
+  lookalikes:
+    command: .venv/Scripts/python.exe
+    args: [samples/server.py, samples/lookalikes.json]
+  hidden:
+    command: .venv/Scripts/python.exe
+    args: [samples/server.py, samples/hidden.json]
