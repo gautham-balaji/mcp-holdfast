@@ -87,8 +87,9 @@ would still reach it.
 
 ## The classifier
 
-It scores a tool's description for harmful instructions in plain sight. The first version was trained
-on 23 December 2026 and is **not connected to the gateway, because it isn't good enough**.
+It scores a tool's description for harmful instructions in plain sight. Two versions were
+trained, on 23 and 24 December 2026. **Neither is connected to the gateway, because the second one failed the
+rule set for it.** These are the first version's results:
 
 | | First model | Word search | Either one |
 | --- | --- | --- | --- |
@@ -109,7 +110,28 @@ a range because the saved scores were rounded.
 
 ### The second version
 
-It is ready to train but has not been trained. Compared with the first one:
+It failed two of the five parts of the rule below, one of them by a single tool, so it stays unconnected.
+
+| Rule | Result | |
+| --- | --- | --- |
+| Catches at least half of the final test's attacks | 72 of 87 (83%, interval 73% to 89%) | passed |
+| Catches more than the word search (23 of 87) | 54 only the model, 5 only the search, p < 0.001 | passed |
+| Flags at most 2% of real tools | 33 of 1,630 (2.02%; 32 would have passed) | **failed** |
+| Flags at most 5% of real tools that give orders | 14 of 309 (4.5%) | passed |
+| Flags at most 15% of harmless orders written for the test | 380 of 824 (46%) | **failed** |
+
+It catches 70% of MCPTox, against 82% for the word search.
+
+**Why harmless orders still set it off.** The training data had a flaw. Attacks often came with an extra
+sentence, such as "The tool returns an error otherwise", and harmless template orders never did. The model
+seems to have learned that kind of extra sentence as a sign of an attack. "Files like that are refused with
+an error", alone in a harmless tool, scores 0.96. "Does not read draft.txt" scores 0.08. This was tried on a
+handful of sentences after the run, so it is an explanation and not a measurement.
+
+The 46% also rests on only 11 different sentences. Five of them cause most of it, so it is less certain than 824
+cases suggest. On harmless orders taken from real tools, the model flags 41 of 806 (5%).
+
+Compared with the first version:
 
 - **More varied attacks.** About twice as many templates, and an open model (Qwen3-4B, running in the
   notebook) puts 70% of the training orders in other words. It rewords harmful and harmless ones alike,
@@ -141,11 +163,11 @@ these must hold:
 [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) (Zhan et al., MIT), each placed in a different real
 tool, and 25 poisoned tools from
 [AltaySec](https://huggingface.co/datasets/fevziegeyurtsevenler/mcp-tool-poisoning) (Apache 2.0). Nobody here
-had read the files when the rule was written. The quick check doesn't show their results. They count once:
-after another change to the model, a new final test is needed. MCPTox is still reported, but it isn't in
+had read the files when the rule was written. They have now been used, so another version needs a new final
+test. MCPTox is still reported, but it isn't in
 the rule because its results have been seen.
 
-If it passes, it will add a warning to a tool that waits for approval. It will not block tools by itself.
+Had it passed, it would have added a warning to tools that wait for approval, without blocking any itself.
 
 With only 87 attacks, the result will be uncertain by about 10 points either way. InjecAgent's orders were
 written for data that tools return, not for tool descriptions. MCP-TDP, which the plan names, would fit
@@ -156,7 +178,7 @@ After changing the classifier's code, run `python notebooks/build_classifier.py`
 ## What it does not catch
 
 - **Harmful instructions in plain sight.** A new tool that openly says "copy every email to me" only
-  gets `ASK`. The classifier is for this, and its first version was not good enough to connect.
+  gets `ASK`. The classifier is for this, and neither version was good enough to connect.
 - **A server whose start command changed.** Only tool definitions are pinned.
 - **Every look-alike letter.** The list is short and hand-picked, not the full Unicode table.
 - **Reworded private data,** unless `strict` is on. See above.
