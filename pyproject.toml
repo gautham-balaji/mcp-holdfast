@@ -24,6 +24,8 @@ include = ["toolguard*"]
 
 [tool.ruff]
 line-length = 100
+# Built from the code by notebooks/build_classifier.py.
+extend-exclude = ["*.ipynb"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

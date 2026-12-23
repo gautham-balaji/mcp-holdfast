@@ -84,10 +84,34 @@ products, so don't turn the judge on for real private work. It is never shown a 
 secret, and sees detected private data only with `may_release`. Private data that matching missed
 would still reach it.
 
+## The classifier
+
+It scores a tool's description for harmful instructions in plain sight. The code and the notebook are
+ready, but **it has not been trained yet** and the gateway doesn't use it.
+
+Open [notebooks/classifier.ipynb](notebooks/classifier.ipynb) in Google Colab with a free T4 GPU and run
+the cells in order. It needs no API key. It fine-tunes DeBERTa-v3-small, then compares it with a plain
+word search and Protect AI's prompt injection model. Meta's Prompt Guard 2 is optional, because Meta
+asks you to accept its licence first.
+
+- **Training data:** real tools from the
+  [MCP Servers Tool Catalog](https://huggingface.co/datasets/automatelab/mcp-servers-tool-catalog)
+  (automatelab, CC BY 4.0), with harmful and harmless orders added from templates in
+  `toolguard/classifier/attacks.py`.
+- **Test data:** servers it never saw, two kinds of attack it never saw, and all of MCPTox. Tools that
+  are also in MCPTox are left out of training.
+- **Fair comparison:** each model gets the threshold that flags 1% of the same real tools.
+
+The attacks come from templates, so the results on them will look better than real life. The MCPTox
+result is the one to trust. The word search was written after reading a few MCPTox attacks, so its
+result there is flattering.
+
+After changing the classifier's code, run `python notebooks/build_classifier.py` to update the notebook.
+
 ## What it does not catch
 
 - **Harmful instructions in plain sight.** A new tool that openly says "copy every email to me" only
-  gets `ASK`. The classifier in weeks 3 and 4 is for this.
+  gets `ASK`. The classifier is for this, and is not trained or connected yet.
 - **A server whose start command changed.** Only tool definitions are pinned.
 - **Every look-alike letter.** The list is short and hand-picked, not the full Unicode table.
 - **Reworded private data,** unless `strict` is on. See above.
