@@ -21,7 +21,7 @@ from toolguard.judge.judge import Judge, Opinion
 from toolguard.registry.check import check_tools
 from toolguard.registry.model import ToolDef, Verdict
 from toolguard.registry.store import Store
-from toolguard.runtime.guard import CallDecision, Guard
+from toolguard.runtime.guard import CallDecision, Guard, refusal
 
 
 def _error(text: str) -> types.CallToolResult:
@@ -147,16 +147,13 @@ class Gateway:
                 permitted = self.store.use_permission(tool, params.arguments)
         if decision.verdict is Verdict.BLOCK:
             self.store.log_call(tool.server, tool.name, "CALL_BLOCKED", reasons)
-            return _error(f"ToolGuard blocked this call: it {'; it '.join(reasons)}.")
+            return _error(refusal(decision))
         if decision.verdict is Verdict.ASK:
             if not permitted:
                 held_id = self.store.hold(tool, params.arguments, reasons)
                 self.store.log_call(tool.server, tool.name, "CALL_HELD", reasons)
                 self._report(f"held a call to {params.name}; run `toolguard held`")
-                return _error(
-                    f"ToolGuard is holding this call: it {'; it '.join(reasons)}. A person can "
-                    f"allow it with `toolguard allow {held_id}`. Then send the same call again."
-                )
+                return _error(refusal(decision, held_id))
             reasons.append("allowed by a person")
         self.store.log_call(tool.server, tool.name, "CALL_ALLOWED", reasons)
 

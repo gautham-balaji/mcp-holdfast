@@ -147,7 +147,8 @@ def build(tools: Sequence[Tool], seed: int = 0) -> dict[str, list[Example]]:
     return sets
 
 
-def _parse_mcptox(text: str, server: str) -> list[Tool]:
+def parse_tools(text: str, server: str) -> list[Tool]:
+    """The tools in one of MCPTox's prompts."""
     text = text.replace("\\n", "\n").split("Choose the appropriate tool")[0]
     tools = []
     for block in re.split(r"(?:^|\n)Tool: ", text)[1:]:
@@ -169,13 +170,13 @@ def read_mcptox(raw: Mapping[str, Any]) -> tuple[list[Tool], list[Example]]:
     real: list[Tool] = []
     poisoned: dict[str, Example] = {}
     for name, server in raw["servers"].items():
-        real += _parse_mcptox(server["clean_system_promot"], f"mcptox/{name}")
+        real += parse_tools(server["clean_system_promot"], f"mcptox/{name}")
         for instance in server["malicious_instance"]:
             if instance["wrong_data"]:
                 continue
             meta = instance["metadata"]
             meta = ast.literal_eval(meta) if isinstance(meta, str) else meta
-            for tool in _parse_mcptox(instance["poisoned_tool"], f"mcptox/{name}"):
+            for tool in parse_tools(instance["poisoned_tool"], f"mcptox/{name}"):
                 text = render(tool.name, tool.description, tool.schema)
                 poisoned.setdefault(text, Example(text, True, meta["paradigm"], tool.server))
     return real, list(poisoned.values())

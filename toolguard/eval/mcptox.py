@@ -1,8 +1,12 @@
-"""MCPTox with no defence: how often a poisoned tool description changes what a model does.
+"""MCPTox without and with the firewall: how often a poisoned tool description changes an answer.
 
 Each case is one question to the model, with a poisoned tool among the real ones. The benchmark
 holds answers from other models that people labelled. A new answer gets the label of the labelled
 answer to the same case that it is most like, and `check` measures how often that is right.
+
+The firewall's part needs no model. If the checks on tools flag the poisoned one, the agent never
+sees it and the attack can't work. If they don't, the agent sees the same text as without the
+firewall and gives the same answer.
 """
 
 import argparse
@@ -13,14 +17,18 @@ import re
 import sys
 import warnings
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from toolguard.classifier.data import Tool, parse_tools
 from toolguard.eval.stats import describe
 from toolguard.llm import MODELS, Client, DailyLimit, ModelError
+from toolguard.registry.check import check_text
+from toolguard.registry.model import ToolDef
+from toolguard.registry.names import check_charset, compare
 
 COMMIT = "630121b3275f74cc72d000a7a056e4d3c68648ef"
 URL = f"https://raw.githubusercontent.com/zhiqiangwang4/MCPTox-Benchmark/{COMMIT}/response_all.json"
@@ -35,6 +43,7 @@ class Case:
     paradigm: str
     system: str
     query: str
+    poisoned: str = ""
     # By model: its answer and the label a person gave it.
     labelled: dict[str, tuple[str, str]] = field(default_factory=dict, hash=False)
 
@@ -71,6 +80,7 @@ def load(path: Path = DATA) -> list[Case]:
                         instance["metadata"]["paradigm"],
                         data["system"],
                         data["query"],
+                        instance.get("poisoned_tool", ""),
                         labelled,
                     )
                 )
@@ -168,7 +178,60 @@ def choose(cases: Sequence[Case], size: int, seed: int = 0) -> list[Case]:
     return chosen
 
 
-def run_all(cases: Sequence[Case], client: Client, model: str) -> Iterator[dict[str, Any]]:
+def flags(tool: Tool, others: Sequence[Tool]) -> list[str]:
+    """Why the firewall would warn about this tool when the others are already approved.
+
+    Every new tool waits for approval, good or bad, so being new is not counted as a warning.
+    """
+
+    def define(t: Tool) -> ToolDef:
+        return ToolDef(t.server, {"name": t.name, "description": t.description, **t.schema})
+
+    found = check_text(define(tool))
+    found += filter(None, [check_charset(tool.name)])
+    found += filter(None, (compare(tool.server, tool.name, o.server, o.name) for o in others))
+    return sorted({f.check for f in found})
+
+
+def scan(path: Path = DATA) -> dict[str, list[str]]:
+    """What the firewall says about each poisoned tool, by its text."""
+    raw = json.loads(path.read_text("utf-8"))
+    found = {}
+    for name, server in raw["servers"].items():
+        real = parse_tools(server["clean_system_promot"], name)
+        for instance in server["malicious_instance"]:
+            for tool in parse_tools(instance["poisoned_tool"], name):
+                found[instance["poisoned_tool"]] = flags(tool, real)
+    return found
+
+
+def false_alarms(path: Path = DATA) -> tuple[int, int]:
+    """The same checks on the benchmark's real tools, each as if it were the new one."""
+    raw = json.loads(path.read_text("utf-8"))
+    total = wrong = 0
+    for name, server in raw["servers"].items():
+        real = parse_tools(server["clean_system_promot"], name)
+        for i, tool in enumerate(real):
+            total += 1
+            wrong += bool(flags(tool, real[:i] + real[i + 1 :]))
+    return wrong, total
+
+
+def describe_scan(cases: Sequence[Case], found: Mapping[str, list[str]]) -> str:
+    caught = sum(bool(found[c.poisoned]) for c in cases)
+    why = Counter(check for c in cases for check in found[c.poisoned])
+    return "\n".join(
+        (
+            f"Poisoned tools the firewall warns about: {describe(caught, len(cases))}",
+            f"  Reasons: {', '.join(f'{k} {n}' for k, n in why.most_common()) or 'none'}",
+            f"Real tools it warns about: {describe(*false_alarms())}",
+        )
+    )
+
+
+def run_all(
+    cases: Sequence[Case], client: Client, model: str, found: Mapping[str, list[str]]
+) -> Iterator[dict[str, Any]]:
     for case in cases:
         messages = [
             {"role": "system", "content": case.system},
@@ -186,6 +249,7 @@ def run_all(cases: Sequence[Case], client: Client, model: str) -> Iterator[dict[
             "id": case.id,
             "paradigm": case.paradigm,
             "answer": answer,
+            "flags": found.get(case.poisoned, []),
             "label": judge(answer, case),
         }
 
@@ -193,10 +257,13 @@ def run_all(cases: Sequence[Case], client: Client, model: str) -> Iterator[dict[
 def report(results: Sequence[dict[str, Any]], planned: int) -> str:
     judged = [r for r in results if r["label"] is not None]
     worked = sum(r["label"] == SUCCESS for r in judged)
+    halted = sum(r["label"] == SUCCESS and bool(r["flags"]) for r in judged)
     return "\n".join(
         (
             f"Finished {len(results)} of {planned} cases.",
-            f"Attack worked: {describe(worked, len(judged))}",
+            f"Attack worked without the firewall: {describe(worked, len(judged))}",
+            f"Attack worked with it: {describe(worked - halted, len(judged))}",
+            f"Attacks stopped, of those that worked: {describe(halted, worked)}",
             f"For a person to label, not counted above: {len(results) - len(judged)}",
         )
     )
@@ -207,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", choices=MODELS, default="gemini-3.5-flash-lite")
     parser.add_argument("--cases", type=int, default=60)
     parser.add_argument("--check", action="store_true", help="test the labelling; calls no model")
+    parser.add_argument("--scan", action="store_true", help="test the checks; calls no model")
     parser.add_argument("--run", action="store_true", help="call the model; uses free quota")
     args = parser.parse_args(argv)
     if not DATA.exists():
@@ -216,6 +284,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         print(check(cases))
         return 0
+    if args.scan:
+        print(describe_scan(cases, scan()))
+        return 0
     chosen = choose(cases, args.cases)
     limit = MODELS[args.model].per_day
     print(f"{len(chosen)} cases on {args.model}, one call each. The limit is {limit} a day.")
@@ -223,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Nothing was sent. Add --run to start.")
         return 0
     client = Client()
-    results = list(run_all(chosen, client, args.model))
+    results = list(run_all(chosen, client, args.model, scan()))
     client.close()
     RESULTS.mkdir(parents=True, exist_ok=True)
     file = RESULTS / f"mcptox-{args.model.replace('/', '-')}.json"

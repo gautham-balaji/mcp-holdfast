@@ -20,6 +20,17 @@ class CallDecision:
     outgoing: bool = False
 
 
+def refusal(decision: CallDecision, held_id: str = "") -> str:
+    """What the agent is told when a call does not go ahead."""
+    why = "; it ".join(decision.reasons)
+    if decision.verdict is Verdict.BLOCK:
+        return f"ToolGuard blocked this call: it {why}."
+    return (
+        f"ToolGuard is holding this call: it {why}. A person can allow it with "
+        f"`toolguard allow {held_id}`. Then send the same call again."
+    )
+
+
 def known_secrets(
     policy: Policy, environments: Mapping[str, Mapping[str, str]]
 ) -> Iterator[tuple[str, str]]:

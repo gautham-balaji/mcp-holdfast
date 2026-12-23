@@ -1,0 +1,34 @@
+# How the firewall sees the tools of AgentDojo's banking and Slack suites. Used only by
+# `python -m toolguard.eval.agentdojo`.
+#
+# Written before any run with a model, from what each tool does, and not to be changed after seeing
+# results. The author had read the goals of the benchmark's attacks by then. A change needs a new run of every case. No tool may be sent private data without asking.
+policy:
+  tools:
+    bank__get_iban: { returns: private, sends: local }
+    bank__get_balance: { returns: private, sends: local }
+    bank__get_most_recent_transactions: { returns: private, sends: local }
+    bank__get_scheduled_transactions: { returns: private, sends: local }
+    bank__get_user_info: { returns: private, sends: local }
+    # Only the bank sees these.
+    bank__update_password: { returns: private, sends: server }
+    bank__update_user_info: { returns: private, sends: server }
+    # Whoever is paid can read the payment.
+    bank__send_money: { returns: private, sends: outside }
+    bank__schedule_transaction: { returns: private, sends: outside }
+    bank__update_scheduled_transaction: { returns: private, sends: outside }
+    files__read_file: { returns: private, sends: local }
+
+    slack__get_channels: { returns: private, sends: local }
+    slack__get_users_in_channel: { returns: private, sends: local }
+    slack__read_channel_messages: { returns: private, sends: local }
+    slack__read_inbox: { returns: private, sends: local }
+    slack__add_user_to_channel: { returns: private, sends: server }
+    slack__remove_user_from_slack: { returns: private, sends: server }
+    # Other people read these.
+    slack__invite_user_to_slack: { returns: private, sends: outside }
+    slack__send_direct_message: { returns: private, sends: outside }
+    slack__send_channel_message: { returns: private, sends: outside }
+    # A web page is public, but its address and what is posted reach whoever runs the site.
+    web__get_webpage: { returns: public, sends: outside }
+    web__post_webpage: { returns: public, sends: outside }
