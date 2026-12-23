@@ -1,4 +1,4 @@
-"""Command line: `toolguard scan` and `toolguard approve`."""
+"""Command line: `toolguard scan`, `toolguard approve` and `toolguard serve`."""
 
 import argparse
 import asyncio
@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from toolguard import client, config
+from toolguard.gateway.server import serve
 from toolguard.registry.check import check_tools
 from toolguard.registry.model import Verdict
 from toolguard.registry.store import ApprovalError, Store
@@ -42,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=Path("configs/samples.yaml"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("scan", help="check the tools every configured server offers")
+    commands.add_parser("serve", help="run the gateway over stdio, for an agent to connect to")
     approve = commands.add_parser("approve", help="approve one tool exactly as last scanned")
     approve.add_argument("server")
     approve.add_argument("tool")
@@ -54,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "scan":
             return scan(settings, store)
+        if args.command == "serve":
+            asyncio.run(serve(settings, store))
+            return 0
         tool = store.approve(args.server, args.tool, args.hash, args.force)
         print(f"Approved {tool.server}/{safe(tool.name)} {tool.hash[:12]}")
         return 0

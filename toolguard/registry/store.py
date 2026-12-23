@@ -46,6 +46,10 @@ class Store:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
+        # Lets the gateway log calls quickly while `scan` or `approve` uses the same file. A power
+        # cut can lose the last few entries, which at worst means approving a tool again.
+        self.db.execute("PRAGMA journal_mode = WAL")
+        self.db.execute("PRAGMA synchronous = NORMAL")
         self.db.executescript(SCHEMA)
 
     def close(self) -> None:
@@ -74,6 +78,11 @@ class Store:
                         "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?, ?)",
                         (tool.server, _key(tool.name), tool.hash, tool.canonical, findings),
                     )
+
+    def log_call(self, server: str, name: str, decision: str, reasons: list[str]) -> None:
+        """Record a tool call. Arguments are left out because they may hold secrets."""
+        with self.db:
+            self._insert_log(server, name, None, decision, reasons)
 
     def approve(self, server: str, name: str, hash_prefix: str, force: bool = False) -> ToolDef:
         """Pin the definition with this hash, so a change after the review is never approved."""
@@ -107,8 +116,13 @@ class Store:
         return tool
 
     def _log(self, tool: ToolDef, decision: str, reasons: list[str]) -> None:
+        self._insert_log(tool.server, tool.name, tool.hash, decision, reasons)
+
+    def _insert_log(
+        self, server: str, name: str, hash_: str | None, decision: str, reasons: list[str]
+    ) -> None:
         now = datetime.now(UTC).isoformat(timespec="seconds")
         self.db.execute(
             "INSERT INTO log (at, server, name, hash, decision, reasons) VALUES (?, ?, ?, ?, ?, ?)",
-            (now, tool.server, _key(tool.name), tool.hash, decision, json.dumps(reasons)),
+            (now, server, _key(name), hash_, decision, json.dumps(reasons)),
         )

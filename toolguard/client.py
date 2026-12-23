@@ -10,19 +10,19 @@ TIMEOUT_SECONDS = 30
 MAX_PAGES = 100
 
 
-async def _list_tools(name: str, server: StdioServerParameters | str) -> list[ToolDef]:
+async def fetch_tools(name: str, client: Client) -> list[ToolDef]:
+    """Every tool a connected server offers right now, never from a cache."""
     tools: list[ToolDef] = []
-    async with Client(server) as client:
-        cursor = None
-        for _ in range(MAX_PAGES):
-            page = await client.list_tools(cursor=cursor, cache_mode="bypass")
-            tools += [
-                ToolDef(name, tool.model_dump(mode="json", by_alias=True, exclude_none=True))
-                for tool in page.tools
-            ]
-            cursor = page.next_cursor
-            if cursor is None:
-                return tools
+    cursor = None
+    for _ in range(MAX_PAGES):
+        page = await client.list_tools(cursor=cursor, cache_mode="bypass")
+        tools += [
+            ToolDef(name, tool.model_dump(mode="json", by_alias=True, exclude_none=True))
+            for tool in page.tools
+        ]
+        cursor = page.next_cursor
+        if cursor is None:
+            return tools
     raise RuntimeError(f"more than {MAX_PAGES} pages of tools")
 
 
@@ -32,8 +32,8 @@ async def list_all(
     """Tools by server, and the error for each server that could not be read."""
 
     async def one(name: str) -> list[ToolDef]:
-        async with asyncio.timeout(TIMEOUT_SECONDS):
-            return await _list_tools(name, servers[name])
+        async with asyncio.timeout(TIMEOUT_SECONDS), Client(servers[name]) as client:
+            return await fetch_tools(name, client)
 
     results = await asyncio.gather(*(one(name) for name in servers), return_exceptions=True)
     tools: dict[str, list[ToolDef]] = {}
