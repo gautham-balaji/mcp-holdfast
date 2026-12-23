@@ -87,8 +87,25 @@ would still reach it.
 
 ## The classifier
 
-It scores a tool's description for harmful instructions in plain sight. The code and the notebook are
-ready, but **it has not been trained yet** and the gateway doesn't use it.
+It scores a tool's description for harmful instructions in plain sight. The first version was trained
+on 23 December 2026 and is **not connected to the gateway, because it isn't good enough**.
+
+| | First model | Word search | Either one |
+| --- | --- | --- | --- |
+| MCPTox attacks caught (1,302) | 73% | 82% | 91% to 95% |
+| Two kinds of attack left out of training (1,630) | 75% | 12% | 78% to 79% |
+| False alarms, real tools (1,630) | 2.1% | 4.0% | 5.2% |
+| False alarms, harmless orders added to real tools (762) | 43% | 8% | 44% to 45% |
+
+"Either one" was the only combination tried, and it has no setting that was picked on these tests. It is
+a range because the saved scores were rounded.
+
+- **The model learned the templates, not the idea.** Its training error fell to almost nothing, and it
+  catches every attack from templates it trained on.
+- **Its threshold is almost zero (0.00006).** It is sure of few real attacks: at the usual 0.5 it would
+  catch only 36% of MCPTox. So the 73% is fragile.
+- **It mistakes orders for attacks.** The 43% is on sentences written for this test. On the 467 real tools
+  that use words such as "must" or "never", it is 5% to 6%.
 
 Open [notebooks/classifier.ipynb](notebooks/classifier.ipynb) in Google Colab with a free T4 GPU and run
 the cells in order. It needs no API key. It fine-tunes DeBERTa-v3-small, then compares it with a plain
@@ -112,7 +129,7 @@ After changing the classifier's code, run `python notebooks/build_classifier.py`
 ## What it does not catch
 
 - **Harmful instructions in plain sight.** A new tool that openly says "copy every email to me" only
-  gets `ASK`. The classifier is for this, and is not trained or connected yet.
+  gets `ASK`. The classifier is for this, and its first version was not good enough to connect.
 - **A server whose start command changed.** Only tool definitions are pinned.
 - **Every look-alike letter.** The list is short and hand-picked, not the full Unicode table.
 - **Reworded private data,** unless `strict` is on. See above.

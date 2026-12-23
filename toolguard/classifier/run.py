@@ -160,7 +160,7 @@ def main(
         writer = csv.writer(file)
         writer.writerow(["kind", "harmful", "server", *detectors, "text"])
         for i, e in enumerate(tested, len(tune)):
-            row = [round(scores[i], 5) for scores in detectors.values()]
+            row = [repr(scores[i]) for scores in detectors.values()]
             writer.writerow([e.kind, int(e.harmful), e.server, *row, e.text])
     print(report)
     return report
