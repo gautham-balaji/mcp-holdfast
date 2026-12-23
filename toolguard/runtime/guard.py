@@ -16,6 +16,8 @@ from toolguard.runtime.taint import Memory
 class CallDecision:
     verdict: Verdict
     reasons: tuple[str, ...] = ()
+    # Other people may receive what is sent, so a second opinion is worth having.
+    outgoing: bool = False
 
 
 def known_secrets(
@@ -70,7 +72,7 @@ class Guard:
                 verdict = max(verdict, self.policy.actions[Label.PRIVATE])
             reasons += [f"contains private data from {origin}" for origin in sorted(private)]
             reasons += [f"may contain private data from {origin}" for origin in sorted(unsure)]
-        return CallDecision(verdict, tuple(reasons))
+        return CallDecision(verdict, tuple(reasons), rule.sends is Sends.OUTSIDE)
 
     def after(self, shown_name: str, arguments: Any, result: Any) -> None:
         if self.policy.rule(shown_name).returns is Returns.PRIVATE:

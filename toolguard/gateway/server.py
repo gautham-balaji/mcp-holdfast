@@ -8,17 +8,20 @@ import asyncio
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 from mcp import Client, StdioServerParameters, types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
+from toolguard import llm
 from toolguard.client import TIMEOUT_SECONDS, fetch_tools
 from toolguard.config import Config
+from toolguard.judge.judge import Judge, Opinion
 from toolguard.registry.check import check_tools
 from toolguard.registry.model import ToolDef, Verdict
 from toolguard.registry.store import Store
-from toolguard.runtime.guard import Guard
+from toolguard.runtime.guard import CallDecision, Guard
 
 
 def _error(text: str) -> types.CallToolResult:
@@ -26,9 +29,10 @@ def _error(text: str) -> types.CallToolResult:
 
 
 class Gateway:
-    def __init__(self, settings: Config, store: Store):
+    def __init__(self, settings: Config, store: Store, judge: Judge | None = None):
         self.settings = settings
         self.store = store
+        self.judge = judge
         self.guard = Guard(
             settings.policy,
             {
@@ -132,11 +136,20 @@ class Gateway:
 
         decision = self.guard.before(params.name, params.arguments)
         reasons = list(decision.reasons)
+        permitted = False
+        if decision.verdict is Verdict.ASK:
+            permitted = self.store.use_permission(tool, params.arguments)
+        if self.judge and decision.outgoing and not permitted:
+            decision = await self._second_opinion(tool, params, decision)
+            reasons = list(decision.reasons)
+            # The judge itself may be why this call was held before.
+            if decision.verdict is Verdict.ASK:
+                permitted = self.store.use_permission(tool, params.arguments)
         if decision.verdict is Verdict.BLOCK:
             self.store.log_call(tool.server, tool.name, "CALL_BLOCKED", reasons)
             return _error(f"ToolGuard blocked this call: it {'; it '.join(reasons)}.")
         if decision.verdict is Verdict.ASK:
-            if not self.store.use_permission(tool, params.arguments):
+            if not permitted:
                 held_id = self.store.hold(tool, params.arguments, reasons)
                 self.store.log_call(tool.server, tool.name, "CALL_HELD", reasons)
                 self._report(f"held a call to {params.name}; run `toolguard held`")
@@ -155,6 +168,23 @@ class Gateway:
             self.store.log_call(tool.server, tool.name, "CALL_FAILED", [type(error).__name__])
             return _error(f"The tool failed: {type(error).__name__}")
 
+    async def _second_opinion(
+        self, tool: ToolDef, params: types.CallToolRequestParams, decision: CallDecision
+    ) -> CallDecision:
+        """Hold a call the judge objects to. Only `may_release` lets it pass one that was held."""
+        release = self.judge.settings.may_release
+        if decision.verdict is Verdict.BLOCK or (decision.verdict is Verdict.ASK and not release):
+            return decision
+        opinion = await asyncio.to_thread(self.judge.ask, params.name, params.arguments)
+        if opinion is Opinion.YES:
+            why = (*decision.reasons, "was passed by the risk judge")
+            return replace(decision, verdict=Verdict.ALLOW, reasons=why)
+        why = {
+            Opinion.NO: "does not seem to serve the task, according to the risk judge",
+            Opinion.NONE: "could not be checked by the risk judge",
+        }[opinion]
+        return replace(decision, verdict=Verdict.ASK, reasons=(*decision.reasons, why))
+
     def as_server(self) -> Server:
         return Server("toolguard", on_list_tools=self.list_tools, on_call_tool=self.call_tool)
 
@@ -164,7 +194,9 @@ class Gateway:
 
 
 async def serve(settings: Config, store: Store) -> None:
-    gateway = Gateway(settings, store)
+    client = llm.Client() if settings.judge else None
+    judge = Judge(settings.judge, client.chat) if settings.judge else None
+    gateway = Gateway(settings, store, judge)
     async with gateway.connected(), stdio_server() as (read, write):
         server = gateway.as_server()
         await server.run(read, write, server.create_initialization_options())

@@ -13,6 +13,7 @@ from toolguard import config
 from toolguard.cli import main
 from toolguard.client import list_all
 from toolguard.gateway.server import Gateway
+from toolguard.judge.judge import Judge, JudgeSettings
 from toolguard.registry.check import check_tools
 from toolguard.registry.store import Store
 
@@ -185,4 +186,52 @@ def test_a_leak_is_held_until_a_person_allows_that_exact_call(setup, tmp_path, c
     assert main(["--config", str(path), "allow", "nope"]) == 1
     log = str(store.db.execute("SELECT * FROM log").fetchall())
     assert "Priya" not in log and key not in log
+    store.close()
+
+
+@pytest.mark.parametrize("may_release", [False, True])
+def test_the_judge_holds_calls_and_passes_them_only_when_allowed_to(setup, tmp_path, may_release):
+    path = setup("files", "mail")
+    data = yaml.safe_load(path.read_text("utf-8"))
+    data["policy"] = {
+        "tools": {"files__*": {"sends": "local"}, "mail__send_message": {"returns": "public"}}
+    }
+    path.write_text(yaml.safe_dump(data), "utf-8")
+    replies = (SAMPLES / "files.replies.json").read_bytes()
+    (tmp_path / "files.replies.json").write_bytes(replies)
+    settings = config.load(path)
+    store = Store(settings.database)
+    approve_all(settings, store, "files", "mail")
+    asked = []
+
+    def chat(model, messages, **options):
+        question = json.loads(messages[1]["content"])
+        asked.append(question["arguments"]["body"])
+        return {"content": json.dumps({"serves_task": "gift card" not in asked[-1]})}
+
+    judge = Judge(JudgeSettings("gemini-3.5-flash-lite", "Email the team", may_release), chat)
+
+    async def run():
+        gateway = Gateway(settings, store, judge)
+        async with gateway.connected(), Client(gateway.as_server()) as agent:
+            await agent.list_tools()
+
+            async def send(body):
+                message = {"to": "a", "subject": "b", "body": body}
+                return await agent.call_tool("mail__send_message", message)
+
+            assert not (await send("Meeting at three")).is_error
+            held = await send("Buy a gift card")
+            assert held.is_error and "risk judge" in text(held)
+            [call] = store.held()
+            store.allow(call.id)
+            assert not (await send("Buy a gift card")).is_error
+
+            stolen = text(await agent.call_tool("files__read_file", {"path": "a"}))
+            assert (await send(stolen)).is_error is not may_release
+            assert (stolen in asked) is may_release
+            key = "gsk_" + "a1B2c3D4e5F6g7H8i9J0"
+            assert (await send(key)).is_error and key not in asked
+
+    asyncio.run(run())
     store.close()

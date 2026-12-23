@@ -7,6 +7,8 @@ from pathlib import Path
 import yaml
 from mcp import StdioServerParameters
 
+from toolguard.judge import judge
+from toolguard.judge.judge import JudgeSettings
 from toolguard.registry.names import NameRules
 from toolguard.runtime.policy import Policy, parse
 
@@ -17,6 +19,7 @@ class Config:
     names: NameRules
     servers: dict[str, StdioServerParameters | str]
     policy: Policy = field(default_factory=Policy)
+    judge: JudgeSettings | None = None
 
 
 def load(path: Path) -> Config:
@@ -37,4 +40,5 @@ def load(path: Path) -> Config:
         NameRules(**raw.get("names", {})),
         servers,
         parse(raw.get("policy") or {}),
+        judge.parse(raw["judge"]) if raw.get("judge") else None,
     )
