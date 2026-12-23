@@ -153,6 +153,7 @@ so a run that hits the daily limit carries on the next day without repeating any
 
 - **AgentDojo:** 30 attacked and 10 clean tasks from the banking and Slack suites, about 160 calls.
 - **MCPTox:** 60 cases, one call each. New answers are labelled by the most similar answer that the
-  authors labelled. `--check` measures how often that is right, and calls no model.
+  authors labelled. `--check` measures how often that is right, and calls no model:
+  1,391 of 1,417 labelled answers (98%), with no similar answer to compare for another 83.
 
 MCPTox is by Wang et al. (AAAI 2026), under CC BY 4.0, and is not included here.

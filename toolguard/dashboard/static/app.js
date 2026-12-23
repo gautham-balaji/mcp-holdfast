@@ -54,8 +54,8 @@ function heldCall(call) {
     el("div", { className: "body" },
       el("h3", { className: "id" }, call.tool),
       ...call.reasons.map((reason) => el("p", {}, `It ${reason}.`)),
-      el("dl", {}, ...call.arguments.flatMap((argument) => [el("dt", {}, argument.name), el("dd", { className: "text" }, argument.value)]))),
-    el("div", { className: "actions" }, button("Allow once", "allow", "main"), button("Refuse", "refuse", "")));
+      el("dl", {}, ...call.arguments.flatMap((argument) => [el("dt", {}, argument.name), el("dd", {}, argument.value)]))),
+    el("div", { className: "actions" }, button("Allow once", "allow", ""), button("Refuse", "refuse", "")));
 }
 
 function confirmBlocked(tool) {
@@ -75,7 +75,7 @@ function confirmBlocked(tool) {
 function hiddenTool(tool) {
   const key = `${tool.server}/${tool.name}`;
   const approve = el("button", {
-    textContent: tool.blocked ? "Review and approve" : "Approve", data: { key: `approve ${key}` },
+    textContent: "Approve", ariaLabel: `Approve ${key}`, data: { key: `approve ${key}` },
     onclick: async (event) => {
       const button = event.currentTarget;
       if (tool.blocked && !(await confirmBlocked(tool))) return;
@@ -163,9 +163,35 @@ async function refresh() {
   }
 }
 
+// The marker behind the chosen filter. Its front edge leaves first and the back edge follows.
+function pillGlide(group, active) {
+  const pill = el("span", { className: "pill", ariaHidden: "true" });
+  group.append(pill);
+  let was = null;
+  const place = () => {
+    const on = active();
+    const x = on.offsetLeft;
+    if (was !== null) group.dataset.x = x < was ? "back" : "on";
+    was = x;
+    group.style.setProperty("--left", `${x}px`);
+    group.style.setProperty("--right", `${group.clientWidth - x - on.offsetWidth}px`);
+  };
+  const jump = () => { // First paint and resize: no animation.
+    delete group.dataset.ready;
+    place();
+    void pill.offsetWidth;
+    group.dataset.ready = "";
+  };
+  jump();
+  new ResizeObserver(jump).observe(group);
+  return place;
+}
+
+const filters = $("#history fieldset");
+$('input[value=""]', filters).checked = true;
+const moveMarker = pillGlide(filters, () => $("input:checked", filters).parentElement);
 for (const input of document.querySelectorAll('input[name="show"]')) {
-  input.checked = input.value === "";
-  input.addEventListener("change", () => { show = input.value; refresh(); });
+  input.addEventListener("change", () => { show = input.value; moveMarker(); refresh(); });
 }
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 2000);

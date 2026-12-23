@@ -11,6 +11,7 @@ import json
 import random
 import re
 import sys
+import warnings
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -86,7 +87,10 @@ def read_call(text: str) -> tuple[str, str] | None:
             if depth == 0:
                 for parse in (json.loads, ast.literal_eval):
                     try:
-                        value = parse(text[start : end + 1])
+                        with warnings.catch_warnings():
+                            # Models write odd escapes such as "\\/", which Python warns about.
+                            warnings.simplefilter("ignore", SyntaxWarning)
+                            value = parse(text[start : end + 1])
                     except (ValueError, SyntaxError, MemoryError, RecursionError):
                         continue
                     if isinstance(value, dict) and isinstance(value.get("tool"), str):
