@@ -1,4 +1,4 @@
-"""Command line: `toolguard scan`, `toolguard approve` and `toolguard serve`."""
+"""Check MCP tools, approve them, and run the gateway an agent connects to."""
 
 import argparse
 import asyncio
@@ -49,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     approve.add_argument("tool")
     approve.add_argument("hash", help="the hash that scan printed")
     approve.add_argument("--force", action="store_true", help="approve despite a blocking finding")
+    commands.add_parser("held", help="show tool calls that are waiting for a person")
+    allow = commands.add_parser("allow", help="let one held call through, once")
+    allow.add_argument("id", help="the ID that `held` printed")
     args = parser.parse_args(argv)
 
     settings = config.load(args.config)
@@ -58,6 +61,17 @@ def main(argv: list[str] | None = None) -> int:
             return scan(settings, store)
         if args.command == "serve":
             asyncio.run(serve(settings, store))
+            return 0
+        if args.command == "held":
+            for call in store.held():
+                print(f"{call.id}  {safe(call.tool)}")
+                for reason in call.reasons:
+                    print(f"          {safe(reason)}")
+                print(f"          {safe(call.arguments, 1000)}")
+            return 0
+        if args.command == "allow":
+            store.allow(args.id)
+            print(f"Allowed {args.id} once")
             return 0
         tool = store.approve(args.server, args.tool, args.hash, args.force)
         print(f"Approved {tool.server}/{safe(tool.name)} {tool.hash[:12]}")

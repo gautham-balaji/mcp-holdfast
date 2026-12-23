@@ -1,11 +1,14 @@
 """Approved tool definitions, definitions waiting for approval, and a log of every decision."""
 
+import hashlib
 import json
+import secrets
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from toolguard.registry.model import Finding, ToolDef, Verdict
 
@@ -22,7 +25,15 @@ CREATE TABLE IF NOT EXISTS log (
     id INTEGER PRIMARY KEY, at TEXT NOT NULL, server TEXT, name TEXT, hash TEXT,
     decision TEXT NOT NULL, reasons TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS held (
+    id TEXT PRIMARY KEY, at TEXT NOT NULL, call TEXT NOT NULL UNIQUE, tool TEXT NOT NULL,
+    reasons TEXT NOT NULL, arguments TEXT NOT NULL, allowed INTEGER NOT NULL DEFAULT 0
+);
 """
+
+
+# A held call, and a person's permission for it, are forgotten after this long.
+HELD_FOR = timedelta(hours=1)
 
 
 class ApprovalError(Exception):
@@ -34,6 +45,23 @@ class Decision:
     tool: ToolDef
     verdict: Verdict
     findings: list[Finding]
+
+
+@dataclass(frozen=True)
+class HeldCall:
+    id: str
+    tool: str
+    reasons: list[str]
+    arguments: str
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _call_hash(tool: ToolDef, arguments: Any) -> str:
+    text = json.dumps([tool.server, tool.name, tool.hash, arguments], sort_keys=True)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def _key(name: str) -> str:
@@ -104,10 +132,9 @@ class Store:
             raise ApprovalError(f"blocked by {', '.join(blocking)}; use --force to approve anyway")
         tool = ToolDef(server, json.loads(definition))
         with self.db:
-            now = datetime.now(UTC).isoformat(timespec="seconds")
             self.db.execute(
                 "INSERT OR REPLACE INTO pins VALUES (?, ?, ?, ?, ?)",
-                (server, _key(name), full_hash, definition, now),
+                (server, _key(name), full_hash, definition, _now()),
             )
             self.db.execute(
                 "DELETE FROM pending WHERE server = ? AND name = ?", (server, _key(name))
@@ -115,14 +142,61 @@ class Store:
             self._log(tool, "APPROVED", blocking)
         return tool
 
+    def hold(self, tool: ToolDef, arguments: Any, reasons: Iterable[str]) -> str:
+        """Keep a call for a person to look at. Returns the ID they can allow it by."""
+        with self.db:
+            self._forget_old()
+            call = _call_hash(tool, arguments)
+            self.db.execute(
+                "INSERT OR IGNORE INTO held (id, at, call, tool, reasons, arguments) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    secrets.token_hex(4),
+                    _now(),
+                    call,
+                    json.dumps(f"{tool.server}/{tool.name}"),
+                    json.dumps(list(reasons)),
+                    json.dumps(arguments),
+                ),
+            )
+            [held_id] = self.db.execute("SELECT id FROM held WHERE call = ?", (call,)).fetchone()
+            return held_id
+
+    def held(self) -> list[HeldCall]:
+        with self.db:
+            self._forget_old()
+        rows = self.db.execute(
+            "SELECT id, tool, reasons, arguments FROM held WHERE NOT allowed ORDER BY at"
+        )
+        return [HeldCall(i, json.loads(t), json.loads(r), a) for i, t, r, a in rows]
+
+    def allow(self, held_id: str) -> None:
+        """Let one held call through, once, with exactly the same arguments."""
+        with self.db:
+            self._forget_old()
+            found = self.db.execute("UPDATE held SET allowed = 1 WHERE id = ?", (held_id,))
+            if not found.rowcount:
+                raise ApprovalError("no held call has that ID; it may have expired")
+
+    def use_permission(self, tool: ToolDef, arguments: Any) -> bool:
+        with self.db:
+            self._forget_old()
+            used = self.db.execute(
+                "DELETE FROM held WHERE call = ? AND allowed = 1", (_call_hash(tool, arguments),)
+            )
+            return used.rowcount == 1
+
+    def _forget_old(self) -> None:
+        oldest = (datetime.now(UTC) - HELD_FOR).isoformat(timespec="seconds")
+        self.db.execute("DELETE FROM held WHERE at < ?", (oldest,))
+
     def _log(self, tool: ToolDef, decision: str, reasons: list[str]) -> None:
         self._insert_log(tool.server, tool.name, tool.hash, decision, reasons)
 
     def _insert_log(
         self, server: str, name: str, hash_: str | None, decision: str, reasons: list[str]
     ) -> None:
-        now = datetime.now(UTC).isoformat(timespec="seconds")
         self.db.execute(
             "INSERT INTO log (at, server, name, hash, decision, reasons) VALUES (?, ?, ?, ?, ?, ?)",
-            (now, server, _key(name), hash_, decision, json.dumps(reasons)),
+            (_now(), server, _key(name), hash_, decision, json.dumps(reasons)),
         )

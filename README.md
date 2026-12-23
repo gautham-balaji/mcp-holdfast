@@ -3,8 +3,8 @@
 A gateway between an AI agent and its MCP tool servers that blocks poisoned tools and stops secrets from leaking out.
 The full plan is in [project-1-mcp-firewall.md](project-1-mcp-firewall.md).
 
-**Status:** the week 2 checks work, and a basic gateway applies them between an agent and its tools.
-It has only been tried with the sample servers here. Week 1 (benchmarks with no defence) has not been
+**Status:** the week 2 checks and week 5 leak protection work, and a basic gateway applies them
+between an agent and its tools. It has only been tried with the sample servers here. Week 1 (benchmarks with no defence) has not been
 done.
 
 ## What it checks
@@ -32,8 +32,30 @@ Approving needs the hash that `scan` printed, so a tool that changes after you l
 - A server that fails is left out, and the others keep working. It is not restarted.
 - It passes on tools only. Prompts, resources, server instructions and progress updates are dropped.
 
-On this laptop it added about 1.6 ms to a typical call (3.1 ms against 1.5 ms direct) and 2.1 ms at
-the 95th percentile, over 1,000 calls to a sample tool that does no work.
+On this laptop a short call to a sample tool that does no work took 4.8 ms, against
+2.0 ms without the gateway (medians of 1,000 calls each). Longer texts take longer to check: about
+40 ms for 20,000 characters.
+
+## Leak protection
+
+The gateway remembers what private tools return during a session. When the agent then calls a tool,
+it looks for that data in the arguments, including when it was reversed, spaced out, or written in
+Base64, hex or a web address.
+
+- **Secrets are blocked.** These are values from environment variables with names like `*_KEY`,
+  from files you list under `secret_files`, and anything that has the format of a well-known key.
+- **Private data is held.** `toolguard held` shows the call and `toolguard allow ID` lets that exact
+  call through once. Held calls are forgotten after an hour. Until then their arguments are stored in
+  the database, so a person can read them.
+
+The `policy` section of the config file says what each tool returns (`public` or `private`) and who
+sees what it is sent (`local`, its own `server`, or people `outside`). A tool with no rule counts as
+private and outside. `accepts: [private]` lets a tool take that kind of data without asking.
+
+**Matching finds copies, not meaning.** If the model rewords or summarises private text, compresses
+it, or sends it a few letters at a time, matching misses it. With `strict: true`, every outgoing call
+is held once private data has been read, which covers those cases and interrupts you more often.
+Images and other files in a tool's answer are not read.
 
 ## What it does not catch
 
@@ -41,8 +63,10 @@ the 95th percentile, over 1,000 calls to a sample tool that does no work.
   gets `ASK`. The classifier in weeks 3 and 4 is for this.
 - **A server whose start command changed.** Only tool definitions are pinned.
 - **Every look-alike letter.** The list is short and hand-picked, not the full Unicode table.
-- **What goes into or comes out of a call,** such as secrets sent to an approved tool, or harmful
-  text in a tool's answer. That is week 5.
+- **Reworded private data,** unless `strict` is on. See above.
+- **Harmful instructions in a tool's answer.** Only what the agent then tries to send is checked.
+- **An agent that can run commands on this computer.** It could run `toolguard approve` or `allow`
+  itself, or send data without using a tool here.
 
 The tests use attacks and ordinary text written for this project, so they show that the checks work
 as designed. They are not a measured detection or false alarm rate.
@@ -80,4 +104,4 @@ this folder:
 ```
 
 Run by hand, it just waits for an agent to connect. `samples/latency.py` measures
-the added delay.
+the added delay, and `samples/leak_demo.py` shows the leak protection at work.

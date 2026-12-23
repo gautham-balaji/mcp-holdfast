@@ -10,3 +10,11 @@ servers:
   mail:
     command: .venv/Scripts/python.exe
     args: [samples/server.py, samples/mail_changed.json]
+policy:
+  # First match wins. A tool that matches nothing returns private data and sends it outside.
+  tools:
+    files__*: {returns: private, sends: local}
+    mail__search_mail: {returns: private, sends: server}
+    mail__send_message: {returns: public, sends: outside}
+  actions: {private: ask, secret: block}
+  strict: false   # true asks about every outgoing call once private data has been read

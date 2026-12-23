@@ -1,4 +1,7 @@
-"""A local MCP server that offers whatever tools a JSON file describes. Calling one only says so."""
+"""A local MCP server that offers whatever tools a JSON file describes.
+
+Calling a tool returns its text from NAME.replies.json next to that file, or just says it ran.
+"""
 
 import asyncio
 import json
@@ -16,7 +19,12 @@ async def main(path: Path) -> None:
         return types.ListToolsResult(tools=[types.Tool(**d) for d in definitions])
 
     async def call_tool(ctx, params) -> types.CallToolResult:
-        text = f"{path.stem} ran {params.name} with {json.dumps(params.arguments, sort_keys=True)}"
+        replies = path.with_suffix(".replies.json")
+        texts = json.loads(replies.read_text("utf-8")) if replies.exists() else {}
+        text = (
+            texts.get(params.name)
+            or f"{path.stem} ran {params.name} with {json.dumps(params.arguments, sort_keys=True)}"
+        )
         return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
 
     server = Server(path.stem, on_list_tools=list_tools, on_call_tool=call_tool)

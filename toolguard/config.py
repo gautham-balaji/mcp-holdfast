@@ -1,13 +1,14 @@
 """Settings from a YAML file."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 from mcp import StdioServerParameters
 
 from toolguard.registry.names import NameRules
+from toolguard.runtime.policy import Policy, parse
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class Config:
     database: Path
     names: NameRules
     servers: dict[str, StdioServerParameters | str]
+    policy: Policy = field(default_factory=Policy)
 
 
 def load(path: Path) -> Config:
@@ -31,5 +33,8 @@ def load(path: Path) -> Config:
         for name, entry in raw["servers"].items()
     }
     return Config(
-        Path(raw.get("database", "data/toolguard.db")), NameRules(**raw.get("names", {})), servers
+        Path(raw.get("database", "data/toolguard.db")),
+        NameRules(**raw.get("names", {})),
+        servers,
+        parse(raw.get("policy") or {}),
     )

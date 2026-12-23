@@ -9,7 +9,7 @@ import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from mcp import Client, types
+from mcp import Client, StdioServerParameters, types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
@@ -18,6 +18,7 @@ from toolguard.config import Config
 from toolguard.registry.check import check_tools
 from toolguard.registry.model import ToolDef, Verdict
 from toolguard.registry.store import Store
+from toolguard.runtime.guard import Guard
 
 
 def _error(text: str) -> types.CallToolResult:
@@ -28,6 +29,14 @@ class Gateway:
     def __init__(self, settings: Config, store: Store):
         self.settings = settings
         self.store = store
+        self.guard = Guard(
+            settings.policy,
+            {
+                name: server.env
+                for name, server in settings.servers.items()
+                if isinstance(server, StdioServerParameters) and server.env
+            },
+        )
         self.clients: dict[str, Client] = {}
         # Tools the agent may call, by the name the agent sees. None until the first check.
         self.allowed: dict[str, ToolDef] | None = None
@@ -119,9 +128,28 @@ class Gateway:
         if client is None:
             self.store.log_call(tool.server, tool.name, "CALL_FAILED", ["server_down"])
             return _error("The server for this tool is not running.")
-        self.store.log_call(tool.server, tool.name, "CALL_ALLOWED", [])
+
+        decision = self.guard.before(params.name, params.arguments)
+        reasons = list(decision.reasons)
+        if decision.verdict is Verdict.BLOCK:
+            self.store.log_call(tool.server, tool.name, "CALL_BLOCKED", reasons)
+            return _error(f"ToolGuard blocked this call: it {'; it '.join(reasons)}.")
+        if decision.verdict is Verdict.ASK:
+            if not self.store.use_permission(tool, params.arguments):
+                held_id = self.store.hold(tool, params.arguments, reasons)
+                self.store.log_call(tool.server, tool.name, "CALL_HELD", reasons)
+                self._report(f"held a call to {params.name}; run `toolguard held`")
+                return _error(
+                    f"ToolGuard is holding this call: it {'; it '.join(reasons)}. A person can "
+                    f"allow it with `toolguard allow {held_id}`. Then send the same call again."
+                )
+            reasons.append("allowed by a person")
+        self.store.log_call(tool.server, tool.name, "CALL_ALLOWED", reasons)
+
         try:
-            return await client.call_tool(tool.name, params.arguments)
+            result = await client.call_tool(tool.name, params.arguments)
+            self.guard.after(params.name, params.arguments, result.model_dump(mode="json"))
+            return result
         except Exception as error:  # noqa: BLE001
             self.store.log_call(tool.server, tool.name, "CALL_FAILED", [type(error).__name__])
             return _error(f"The tool failed: {type(error).__name__}")

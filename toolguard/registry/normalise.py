@@ -11,7 +11,7 @@ import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from urllib.parse import unquote_to_bytes
+from urllib.parse import unquote_plus, unquote_to_bytes
 
 from toolguard.registry.confusables import HOMOGLYPHS, LOOKALIKES
 from toolguard.registry.model import Finding, Verdict
@@ -197,6 +197,36 @@ def _encoded_messages(text: str) -> Iterator[tuple[str, str]]:
                 if message and not any(message in earlier for earlier in seen):
                     seen.add(message)
                     yield label, message
+
+
+def decodings(text: str, depth: int = 0) -> Iterator[str]:
+    """Everything in the text that decodes to anything, readable or not, layer by layer.
+
+    For matching against known data only: most of what this returns is noise.
+    """
+    if depth == MAX_DEPTH:
+        return
+    plain = normalise_letters(text)
+    # Escapes scattered through ordinary text, such as the %20s in a web address.
+    for unescaped in (unquote_plus(plain), html.unescape(plain)):
+        if unescaped != plain:
+            yield unescaped
+            yield from decodings(unescaped, depth + 1)
+    for version in dict.fromkeys((_join_wrapped(plain), plain)):
+        for _, pattern, decode in ENCODINGS:
+            for match in pattern.finditer(version):
+                try:
+                    message = decode(match.group()).decode("utf-8", "ignore")
+                except (ValueError, binascii.Error):
+                    continue
+                if message:
+                    yield message
+                    yield from decodings(message, depth + 1)
+
+
+def normalise_letters(text: str) -> str:
+    """The text without invisible characters or disguised letters, and no findings."""
+    return _unmask_letters(_find_invisible(text, "")[0], "")[0]
 
 
 def _comments(text: str) -> Iterator[str]:
