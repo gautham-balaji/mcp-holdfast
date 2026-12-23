@@ -3,7 +3,7 @@ name = "toolguard"
 version = "0.1.0"
 description = "Firewall for MCP tools: checks tool definitions before an agent sees them"
 requires-python = ">=3.11"
-dependencies = ["mcp>=2.4,<3", "pyyaml>=6"]
+dependencies = ["mcp>=2.4,<3", "pyyaml>=6", "starlette>=1", "uvicorn>=0.30"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
@@ -17,6 +17,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["toolguard*"]
+
+[tool.setuptools.package-data]
+"toolguard.dashboard" = ["static/*"]
 
 [tool.ruff]
 line-length = 100

@@ -323,11 +323,34 @@ def _unmask_letters(text: str, where: str) -> tuple[str, list[Finding]]:
                 "mixed_alphabets",
                 Verdict.ASK,
                 where,
-                f"{len(mixed)} words mix in look-alike letters from another alphabet",
+                f"look-alike letters from another alphabet in {len(mixed)} word(s)",
                 ", ".join(mixed[:5]),
             )
         )
     return text, findings
+
+
+def reveal(text: str) -> str:
+    """The text with invisible characters written out, for a person to read."""
+    flags = _flag_spans(text)
+    out: list[str] = []
+    run: list[str] = []
+
+    def close() -> None:
+        if len(run) > 3:
+            out.append(f"[{len(run)} invisible characters]")
+        else:
+            out.extend(f"[U+{ord(c):04X}]" for c in run)
+        run.clear()
+
+    for i, char in enumerate(text):
+        if _kind(char) and i not in flags and not _is_legitimate(text, i):
+            run.append(char)
+        else:
+            close()
+            out.append(char)
+    close()
+    return "".join(out)
 
 
 def normalise(text: str, where: str = "text", depth: int = 0) -> Normalised:

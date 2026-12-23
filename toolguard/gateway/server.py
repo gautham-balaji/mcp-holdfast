@@ -121,7 +121,8 @@ class Gateway:
     async def call_tool(self, ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
         allowed = self.allowed if self.allowed is not None else await self.refresh()
         tool = allowed.get(params.name)
-        if tool is None:
+        # Checked on every call, so taking back an approval works at once.
+        if tool is None or not self.store.is_pinned(tool):
             self.store.log_call("", params.name, "CALL_BLOCKED", ["not_approved"])
             return _error("ToolGuard blocked this call: no approved tool has that name.")
         client = self.clients.get(tool.server)

@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from toolguard import client, config
+from toolguard.dashboard.app import run
 from toolguard.gateway.server import serve
 from toolguard.registry.check import check_tools
 from toolguard.registry.model import Verdict
@@ -44,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("scan", help="check the tools every configured server offers")
     commands.add_parser("serve", help="run the gateway over stdio, for an agent to connect to")
+    dashboard = commands.add_parser("dashboard", help="open a local page to review decisions")
+    dashboard.add_argument("--port", type=int, default=8321)
     approve = commands.add_parser("approve", help="approve one tool exactly as last scanned")
     approve.add_argument("server")
     approve.add_argument("tool")
@@ -61,6 +64,9 @@ def main(argv: list[str] | None = None) -> int:
             return scan(settings, store)
         if args.command == "serve":
             asyncio.run(serve(settings, store))
+            return 0
+        if args.command == "dashboard":
+            run(store, args.port)
             return 0
         if args.command == "held":
             for call in store.held():

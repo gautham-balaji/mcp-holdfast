@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="toolguard-token" content="{{token}}">
+<title>ToolGuard</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 id="lead">Loading decisions</h1>
+  <p id="summary"></p>
+  <p id="notice" role="status"></p>
+</header>
+<main>
+  <section id="held" hidden>
+    <h2>Calls on hold</h2>
+    <p class="help">The agent tried to send these. Nothing has left yet.</p>
+    <ul></ul>
+  </section>
+  <section id="tools" hidden>
+    <h2>Tools the agent can't see</h2>
+    <p class="help">These stay hidden from the agent until you approve them.</p>
+    <ul></ul>
+  </section>
+  <section id="history">
+    <div class="bar">
+      <h2>History</h2>
+      <fieldset>
+        <legend class="unseen">Show</legend>
+        <label><input type="radio" name="show" value="" checked><span>All</span></label>
+        <label><input type="radio" name="show" value="blocked"><span>Blocked</span></label>
+        <label><input type="radio" name="show" value="held"><span>Held</span></label>
+        <label><input type="radio" name="show" value="allowed"><span>Allowed</span></label>
+      </fieldset>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="History table">
+      <table>
+        <thead><tr><th scope="col">Time</th><th scope="col">Decision</th><th scope="col">Tool</th><th scope="col">Why</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" hidden></p>
+  </section>
+  <section id="approved" hidden>
+    <h2>Approved tools</h2>
+    <p class="help">The agent can use these. Taking back an approval works from the next call.</p>
+    <ul></ul>
+  </section>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p></p>
+  <ul></ul>
+  <form method="dialog">
+    <button value="no" autofocus>Keep it blocked</button>
+    <button value="yes" class="danger">Approve anyway</button>
+  </form>
+</dialog>
+</body>
+</html>

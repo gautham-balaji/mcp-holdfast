@@ -1,6 +1,6 @@
 """Decide which of the tools that servers offer an agent may see."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from toolguard.registry.model import Finding, ToolDef, Verdict, walk
 from toolguard.registry.names import DEFAULT_RULES, NameRules, check_charset, compare
@@ -23,10 +23,9 @@ def check_text(tool: ToolDef) -> list[Finding]:
     ]
 
 
-def changes(old: ToolDef, new: ToolDef) -> list[Finding]:
-    """One finding for each part of the definition that differs from the approved one."""
+def differences(old: ToolDef, new: ToolDef) -> Iterator[tuple[str, str, str | None, str | None]]:
+    """Each part of the definition that differs: where, what happened, and the text either side."""
     before, after = dict(walk(old.definition)), dict(walk(new.definition))
-    found = []
     for path in dict.fromkeys([*before, *after]):
         # An added key is already shown by its value.
         if before.get(path) == after.get(path) and (path in before) == (path in after):
@@ -36,10 +35,25 @@ def changes(old: ToolDef, new: ToolDef) -> list[Finding]:
         what = "changed" if path in before and path in after else "added"
         if path not in after:
             what = "removed"
-        evidence = f"{before.get(path, '')} -> {after.get(path, '')}"
-        found.append(
-            Finding("definition_changed", Verdict.BLOCK, path, f"{what} since approval", evidence)
+        yield (
+            path,
+            what,
+            str(before[path]) if path in before else None,
+            str(after[path]) if path in after else None,
         )
+
+
+def changes(old: ToolDef, new: ToolDef) -> list[Finding]:
+    found = [
+        Finding(
+            "definition_changed",
+            Verdict.BLOCK,
+            path,
+            f"{what} since approval",
+            f"{before or ''} -> {after or ''}",
+        )
+        for path, what, before, after in differences(old, new)
+    ]
     # The hash also covers things walk() skips, such as an empty object or list.
     return found or [
         Finding("definition_changed", Verdict.BLOCK, "definition", "changed since approval")

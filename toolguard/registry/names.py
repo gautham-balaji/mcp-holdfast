@@ -114,9 +114,6 @@ def compare(
 def check_charset(name: str) -> Finding | None:
     if re.fullmatch(r"[A-Za-z0-9_.\-/]{1,128}", name):
         return None
-    return Finding(
-        "unusual_name",
-        Verdict.ASK,
-        "name",
-        "uses characters outside the letters, digits, _ - . / that MCP recommends",
-    )
+    odd = sorted({f"U+{ord(c):04X}" for c in name if not re.match(r"[A-Za-z0-9_.\-/]", c)})
+    problem = f"has unusual characters: {', '.join(odd[:5])}" if odd else "is empty or too long"
+    return Finding("unusual_name", Verdict.ASK, "name", f"the name {problem}")

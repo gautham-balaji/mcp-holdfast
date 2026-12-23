@@ -157,3 +157,10 @@ def test_every_decision_is_logged(store):
     scan(store, tool("files", "read_file"))
     rows = [r[0] for r in store.db.execute("SELECT decision FROM log ORDER BY id")]
     assert rows == ["ASK", "APPROVED", "ALLOW"]
+
+
+def test_a_scan_that_finds_nothing_new_is_not_logged_again(store):
+    read = tool("files", "read_file")
+    for _ in range(3):
+        scan(store, read)
+    assert store.db.execute("SELECT COUNT(*) FROM log").fetchone() == (1,)
