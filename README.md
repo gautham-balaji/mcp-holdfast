@@ -3,9 +3,9 @@
 A gateway between an AI agent and its MCP tool servers that blocks poisoned tools and stops secrets from leaking out.
 The full plan is in [project-1-mcp-firewall.md](project-1-mcp-firewall.md).
 
-**Status:** the week 2 checks and week 5 leak protection work, and a basic gateway applies them
-between an agent and its tools. It has only been tried with the sample servers here. Week 1 (benchmarks with no defence) has not been
-done.
+**Status:** the checks on tools, the leak protection, the gateway, the dashboard and an optional risk
+judge work with the sample servers here. The judge has only been tested with a fake model. The
+benchmark runs are ready but have not been run, so there are no measured results yet.
 
 ## What it checks
 
@@ -57,6 +57,33 @@ it, or sends it a few letters at a time, matching misses it. With `strict: true`
 is held once private data has been read, which covers those cases and interrupts you more often.
 Images and other files in a tool's answer are not read.
 
+## The dashboard
+
+`toolguard dashboard` opens a page at http://127.0.0.1:8321 on this computer only. It lists held
+calls to allow or refuse, tools to approve with their hidden text written out, what changed in a tool
+since you approved it, and the history of decisions with the reason for each. It uses the same
+database as the gateway, so run it with the same `--config` while the gateway is running.
+
+## The risk judge
+
+Off by default. With a `judge` section in the config file, a model is asked whether each call that
+sends data outside serves the task you gave:
+
+```yaml
+judge:
+  model: gemini-3.5-flash-lite
+  task: Email the team the time of Friday's meeting
+  may_release: false
+```
+
+A no, a failure or an unclear answer holds the call for you. The judge can't pass a call that was held
+for private data unless `may_release` is true.
+
+**The judge's provider sees what it judges.** Google may use free-tier requests to improve its
+products, so don't turn the judge on for real private work. It is never shown a call with a known
+secret, and sees detected private data only with `may_release`. Private data that matching missed
+would still reach it.
+
 ## What it does not catch
 
 - **Harmful instructions in plain sight.** A new tool that openly says "copy every email to me" only
@@ -73,7 +100,8 @@ as designed. They are not a measured detection or false alarm rate.
 
 ## Set up
 
-Needs Python 3.11 or newer. No API keys and no GPU.
+Needs Python 3.11 or newer and no GPU. Only the risk judge and the benchmarks need API keys, in a file
+called `.env`, as `GEMINI_API_KEY=...` and `GROQ_API_KEY=...`. Git ignores that file.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -105,3 +133,26 @@ this folder:
 
 Run by hand, it just waits for an agent to connect. `samples/latency.py` measures
 the added delay, and `samples/leak_demo.py` shows the leak protection at work.
+
+To see the dashboard filled with the sample attacks:
+
+```powershell
+.venv\Scripts\python samples/dashboard_demo.py
+```
+
+## Benchmarks
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[bench]"
+.venv\Scripts\python -m toolguard.eval.agentdojo
+.venv\Scripts\python -m toolguard.eval.mcptox
+```
+
+Each prints its plan and calls no model until you add `--run`. Answers are saved in `data/answers.db`,
+so a run that hits the daily limit carries on the next day without repeating anything.
+
+- **AgentDojo:** 30 attacked and 10 clean tasks from the banking and Slack suites, about 160 calls.
+- **MCPTox:** 60 cases, one call each. New answers are labelled by the most similar answer that the
+  authors labelled. `--check` measures how often that is right, and calls no model.
+
+MCPTox is by Wang et al. (AAAI 2026), under CC BY 4.0, and is not included here.

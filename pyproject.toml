@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["mcp>=2.4,<3", "pyyaml>=6", "starlette>=1", "uvicorn>=0.30"]
 
 [project.optional-dependencies]
+bench = ["agentdojo==0.1.35"]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
