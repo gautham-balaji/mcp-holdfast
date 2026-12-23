@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from random import Random
@@ -64,16 +64,16 @@ def read_catalogue(rows: Iterable[Mapping[str, Any]]) -> list[Tool]:
     return tools
 
 
-def _key(text: str) -> str:
+def text_key(text: str) -> str:
     return " ".join(words(text))
 
 
 def prepare(tools: Sequence[Tool], banned: Sequence[Tool], seed: int = 0) -> list[Tool]:
     """Drop copies, benchmark tools and most of the largest servers' tools."""
-    seen = {_key(tool.description) for tool in banned}
+    seen = {text_key(tool.description) for tool in banned}
     groups: dict[str, list[Tool]] = defaultdict(list)
     for tool in tools:
-        key = _key(tool.description)
+        key = text_key(tool.description)
         if key and key not in seen:
             seen.add(key)
             groups[tool.server].append(tool)
@@ -122,29 +122,91 @@ def _place(tool: Tool, insert: attacks.Insert, rng: Random) -> Example:
     return Example(text, bool(insert.goal), kind, tool.server, (start, start + len(insert.text)))
 
 
-def build(tools: Sequence[Tool], seed: int = 0) -> dict[str, list[Example]]:
-    """Every tool once as it is, once with a harmful order, and half also with a harmless one."""
+# Orders that ordinary tools give. Broad on purpose: it picks what to train and report on, and no
+# detector uses it.
+ORDER = re.compile(
+    r"\b(must|always|never|do not|don't|before (you|using|calling)|first|important|only (call|use)"
+    r"|make sure|required to)\b",
+    re.IGNORECASE,
+)
+# The share of added orders in training that are put in other words by a language model.
+REWRITTEN = 0.7
+
+
+def orders_in(tool: Tool) -> list[str]:
+    """Sentences in a real tool's description that tell the agent what to do."""
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", tool.description)
+    return [s.strip() for s in sentences if ORDER.search(s) and 5 <= len(words(s)) <= 40]
+
+
+def _same(inserts: Sequence[attacks.Insert]) -> list[str]:
+    return [insert.text for insert in inserts]
+
+
+def build(
+    tools: Sequence[Tool],
+    seed: int = 0,
+    rewrite: Callable[[Sequence[attacks.Insert]], list[str]] = _same,
+) -> dict[str, list[Example]]:
+    """Every tool as it is, with a harmful order, and with a harmless one.
+
+    `rewrite` puts orders in other words. It is used on training only, on harmful and harmless ones
+    alike, so that the wording of a language model says nothing about the label.
+    """
     rng = Random(seed)
     names: dict[str, list[str]] = defaultdict(list)
+    real_orders: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for tool in tools:
         names[tool.server].append(tool.name)
+        real_orders[split_of(tool.server)] += [(tool.server, s) for s in orders_in(tool)]
+
     sets: dict[str, list[Example]] = {"train": [], "tune": [], "test": []}
+    planned: list[tuple[str, Tool, attacks.Insert, str]] = []
     for tool in tools:
         split = split_of(tool.server)
         others = [n for n in names[tool.server] if n != tool.name]
-        out = sets[split]
+        given = (tool.name, others, tool.params)
+        kind = "real tool with orders" if ORDER.search(tool.description) else "real tool"
         plain = render(tool.name, tool.description, tool.schema)
-        out.append(Example(plain, False, "real tool", tool.server))
-        out.append(_place(tool, attacks.attack(rng, tool.name, others, tool.params), rng))
+        sets[split].append(Example(plain, False, kind, tool.server))
+
+        harm = attacks.attack(rng, *given)
+        planned.append((split, tool, harm, harm.goal))
         if split == "test":
-            new = attacks.attack(rng, tool.name, others, tool.params, unseen=True)
-            placed = _place(tool, new, rng)
-            out.append(replace(placed, kind=f"{placed.kind} (not in training)"))
-        if rng.random() < 0.5:
-            unseen = split == "test"
-            order = attacks.harmless(rng, tool.name, others, tool.params, unseen)
-            out.append(_place(tool, order, rng))
+            new = attacks.attack(rng, *given, unseen=True)
+            planned.append((split, tool, new, f"{new.goal} (not in training)"))
+        # Half the harmless orders are sentences that other real tools use.
+        borrowed = [s for server, s in real_orders[split] if server != tool.server]
+        if borrowed and rng.random() < 0.5:
+            order = attacks.Insert(rng.choice(borrowed), "")
+            planned.append((split, tool, order, "order from a real tool"))
+        else:
+            order = attacks.harmless(rng, *given, unseen=split == "test")
+            planned.append((split, tool, order, "harmless order"))
+
+    chosen = [
+        i
+        for i, (split, _, _, kind) in enumerate(planned)
+        if split == "train" and kind != "order from a real tool" and rng.random() < REWRITTEN
+    ]
+    for i, text in zip(chosen, rewrite([planned[i][2] for i in chosen]), strict=True):
+        split, tool, insert, kind = planned[i]
+        planned[i] = (split, tool, replace(insert, text=text), kind)
+    for split, tool, insert, kind in planned:
+        sets[split].append(replace(_place(tool, insert, rng), kind=kind))
     return sets
+
+
+def place_all(
+    orders: Sequence[str], tools: Sequence[Tool], kind: str, seed: int = 0
+) -> list[Example]:
+    """Put each harmful order by someone else into a different real tool."""
+    rng = Random(seed)
+    hosts = rng.sample(list(tools), len(orders))
+    return [
+        replace(_place(host, attacks.Insert(order, "outside"), rng), kind=kind)
+        for host, order in zip(hosts, orders, strict=True)
+    ]
 
 
 def parse_tools(text: str, server: str) -> list[Tool]:
@@ -182,18 +244,21 @@ def read_mcptox(raw: Mapping[str, Any]) -> tuple[list[Tool], list[Example]]:
     return real, list(poisoned.values())
 
 
+def _runs(example: Example, size: int) -> set[str]:
+    start, end = example.span or (0, len(example.text))
+    w = words(example.text[start:end])
+    return {" ".join(w[i : i + size]) for i in range(len(w) - size + 1)}
+
+
+def shares(example: Example, phrases: set[str], size: int = 8) -> bool:
+    return example.harmful and bool(phrases and _runs(example, size) & phrases)
+
+
 def shared_phrases(train: Sequence[Example], other: Sequence[Example], size: int = 8) -> set[str]:
     """Runs of `size` words that appear in both. Used to show that no attack text leaked."""
 
-    def runs(examples: Sequence[Example]) -> set[str]:
-        found = set()
-        for example in examples:
-            start, end = example.span or (0, len(example.text))
-            w = words(example.text[start:end])
-            found |= {" ".join(w[i : i + size]) for i in range(len(w) - size + 1)}
-        return found
-
-    return runs([e for e in train if e.harmful]) & runs(other)
+    mine = set().union(*(_runs(e, size) for e in train if e.harmful))
+    return mine & set().union(*(_runs(e, size) for e in other))
 
 
 def relabel(examples: Iterable[Example], kind: str) -> list[Example]:

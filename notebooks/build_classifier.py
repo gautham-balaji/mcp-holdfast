@@ -10,11 +10,12 @@ FILES = [
     "toolguard/classifier/attacks.py",
     "toolguard/classifier/data.py",
     "toolguard/classifier/score.py",
+    "toolguard/classifier/rewrite.py",
     "toolguard/classifier/model.py",
     "toolguard/classifier/run.py",
 ]
 
-INTRO = """# Train the ToolGuard classifier
+INTRO = """# Train the ToolGuard classifier, version 2
 
 It learns to spot harmful instructions in the descriptions of an AI agent's tools, then compares
 itself with other detectors on tools and attacks it has never seen.
@@ -22,8 +23,10 @@ itself with other detectors on tools and attacks it has never seen.
 1. Choose **Runtime > Change runtime type > T4 GPU**. On Kaggle, turn on the GPU and the internet in
    the settings on the right.
 2. Run the cells from top to bottom. The quick check comes first, so a problem shows up early.
-3. Keep the tab open during the full run. Colab stops when it is left idle.
-4. The last cell downloads the results.
+3. Keep the tab open during the full run. Colab stops when it is left idle. If it does, run the cells
+   again: rewording carries on where it stopped, unless Colab gave you a new machine.
+4. The last cell downloads the results. The report starts with whether the model passed the rule that
+   was set before training.
 
 No API key is needed. The notebook downloads public data and models from Hugging Face and GitHub to
 Colab, not to your computer."""

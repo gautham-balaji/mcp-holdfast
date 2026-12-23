@@ -107,22 +107,49 @@ a range because the saved scores were rounded.
 - **It mistakes orders for attacks.** The 43% is on sentences written for this test. On the 467 real tools
   that use words such as "must" or "never", it is 5% to 6%.
 
+### The second version
+
+It is ready to train but has not been trained. Compared with the first one:
+
+- **More varied attacks.** About twice as many templates, and an open model (Qwen3-4B, running in the
+  notebook) puts 70% of the training orders in other words. It rewords harmful and harmless ones alike,
+  so its style gives nothing away.
+- **Harmless orders from real tools.** Half of the harmless orders are now sentences that real tools
+  use, and every training tool gets a harmless order as well as a harmful one.
+- **Less memorising.** Two passes over the data instead of three, a lower learning rate, and training
+  that never asks for full certainty.
+
 Open [notebooks/classifier.ipynb](notebooks/classifier.ipynb) in Google Colab with a free T4 GPU and run
-the cells in order. It needs no API key. It fine-tunes DeBERTa-v3-small, then compares it with a plain
-word search and Protect AI's prompt injection model. Meta's Prompt Guard 2 is optional, because Meta
-asks you to accept its licence first.
+the cells in order. It needs no API key. Meta's Prompt Guard 2 is an optional extra, because Meta asks
+you to accept its licence first. The real tools come from the
+[MCP Servers Tool Catalog](https://huggingface.co/datasets/automatelab/mcp-servers-tool-catalog)
+(automatelab, CC BY 4.0). Servers are split between training, setting the threshold and testing.
 
-- **Training data:** real tools from the
-  [MCP Servers Tool Catalog](https://huggingface.co/datasets/automatelab/mcp-servers-tool-catalog)
-  (automatelab, CC BY 4.0), with harmful and harmless orders added from templates in
-  `toolguard/classifier/attacks.py`.
-- **Test data:** servers it never saw, two kinds of attack it never saw, and all of MCPTox. Tools that
-  are also in MCPTox are left out of training.
-- **Fair comparison:** each model gets the threshold that flags 1% of the same real tools.
+### The rule for connecting it
 
-The attacks come from templates, so the results on them will look better than real life. The MCPTox
-result is the one to trust. The word search was written after reading a few MCPTox attacks, so its
-result there is flattering.
+Written before the second version was trained. `verdict` in `toolguard/classifier/score.py` applies it, and
+the report starts with the answer. The threshold flags 1% of a separate set of real tools. Then all of
+these must hold:
+
+1. It catches at least half of the final test's attacks.
+2. It catches more of them than the word search, by more than chance (exact sign test, p < 0.05).
+3. It flags at most 2% of real tools from servers it never saw.
+4. It flags at most 5% of those that give orders ("must", "never", "before using").
+5. It flags at most 15% of harmless orders written for the test, with wording it never saw.
+
+**The final test** is 87 attacks by other authors: about 62 harmful orders from
+[InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) (Zhan et al., MIT), each placed in a different real
+tool, and 25 poisoned tools from
+[AltaySec](https://huggingface.co/datasets/fevziegeyurtsevenler/mcp-tool-poisoning) (Apache 2.0). Nobody here
+had read the files when the rule was written. The quick check doesn't show their results. They count once:
+after another change to the model, a new final test is needed. MCPTox is still reported, but it isn't in
+the rule because its results have been seen.
+
+If it passes, it will add a warning to a tool that waits for approval. It will not block tools by itself.
+
+With only 87 attacks, the result will be uncertain by about 10 points either way. InjecAgent's orders were
+written for data that tools return, not for tool descriptions. MCP-TDP, which the plan names, would fit
+better, but no public copy of its data turned up.
 
 After changing the classifier's code, run `python notebooks/build_classifier.py` to update the notebook.
 

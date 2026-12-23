@@ -12,6 +12,9 @@ from torch.nn.functional import cross_entropy
 from toolguard.classifier.data import Example
 
 TRAIN_TOKENS = 256
+# Never ask for full certainty. The first model was so sure of itself that its threshold ended up at
+# almost zero, where small differences decide.
+SMOOTHING = 0.1
 
 
 def _pad(rows: Sequence[Sequence[int]], pad: int, device: str) -> dict[str, torch.Tensor]:
@@ -87,9 +90,9 @@ def train(
     encoder: Encoder,
     examples: Sequence[Example],
     device: str,
-    epochs: int = 3,
+    epochs: int = 2,
     batch: int = 32,
-    rate: float = 3e-5,
+    rate: float = 2e-5,
     seed: int = 0,
     after_epoch: Callable[[int], None] = lambda epoch: None,
     say: Callable[[str], None] = print,
@@ -121,7 +124,7 @@ def train(
             labels = torch.tensor([int(e.harmful) for e in chosen], device=device)
             with _autocast(device):
                 logits = model(**inputs).logits
-            loss = cross_entropy(logits.float(), labels, weight=weights)
+            loss = cross_entropy(logits.float(), labels, weight=weights, label_smoothing=SMOOTHING)
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
