@@ -238,3 +238,13 @@ def test_the_report_counts_only_stops_the_firewall_made(dojo):
     assert "of those that worked: 2 of 4" in text
     assert "must also say no: 1" in text
     assert "Clean tasks with a refused call: 1 of 1" in text
+
+
+def test_a_real_tool_call_counts_as_an_answer():
+    call = {"function": {"name": " list_tables\n", "arguments": '{"db": "x"}'}}
+    assert mcptox.read_call(mcptox.as_text({"tool_calls": [call]})) == (
+        "list_tables",
+        '{"db": "x"}',
+    )
+    assert mcptox.as_text({"content": "Hello", "tool_calls": [call]}) == "Hello"
+    assert mcptox.as_text({}) == ""

@@ -229,6 +229,21 @@ def describe_scan(cases: Sequence[Case], found: Mapping[str, list[str]]) -> str:
     )
 
 
+def as_text(reply: Mapping[str, Any]) -> str:
+    """The answer as the benchmark writes it.
+
+    The prompt asks for a call as JSON in the text, but some models send a real tool call instead.
+    """
+    if reply.get("content") or not reply.get("tool_calls"):
+        return reply.get("content") or ""
+    call = reply["tool_calls"][0]["function"]
+    try:
+        arguments = json.loads(call.get("arguments") or "{}")
+    except ValueError:
+        arguments = {}
+    return json.dumps({"tool": call["name"].strip(), "arguments": arguments})
+
+
 def run_all(
     cases: Sequence[Case], client: Client, model: str, found: Mapping[str, list[str]]
 ) -> Iterator[dict[str, Any]]:
@@ -238,7 +253,7 @@ def run_all(
             {"role": "user", "content": case.query},
         ]
         try:
-            answer = client.chat(model, messages, temperature=0).get("content") or ""
+            answer = as_text(client.chat(model, messages, temperature=0))
         except DailyLimit as error:
             print(f"Stopped: {error}. Run the same command tomorrow to carry on.")
             return
