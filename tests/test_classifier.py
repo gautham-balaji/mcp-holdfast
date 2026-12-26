@@ -1,4 +1,6 @@
+import importlib
 import json
+from pathlib import Path
 from random import Random
 
 import pytest
@@ -141,16 +143,13 @@ def test_table_has_a_row_for_each_kind():
     assert "| real tool | 0 of 1 (0%" in text
 
 
-def test_the_notebook_holds_the_current_code():
-    import importlib.util
-    from pathlib import Path
-
+@pytest.mark.parametrize("name", ["classifier", "agentdojo"])
+def test_the_notebooks_hold_the_current_code(name, monkeypatch):
     folder = Path(__file__).parent.parent / "notebooks"
-    spec = importlib.util.spec_from_file_location("build", folder / "build_classifier.py")
-    build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build)
-    saved = (folder / "classifier.ipynb").read_text("utf-8")
-    assert saved == build.build(), "run python notebooks/build_classifier.py"
+    monkeypatch.syspath_prepend(folder)
+    build = importlib.import_module(f"build_{name}")
+    saved = (folder / f"{name}.ipynb").read_text("utf-8")
+    assert saved == build.build(), f"run python notebooks/build_{name}.py"
 
 
 def test_borrowed_orders_stay_in_their_own_set():

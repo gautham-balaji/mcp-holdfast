@@ -85,21 +85,24 @@ def code(text: str) -> dict:
     }
 
 
+def notebook(cells: list[dict], metadata: dict) -> str:
+    for number, cell in enumerate(cells):
+        cell["id"] = f"cell-{number}"
+    metadata = {
+        **metadata,
+        "kernelspec": {"display_name": "Python 3", "name": "python3"},
+        "language_info": {"name": "python"},
+    }
+    content = {"cells": cells, "metadata": metadata, "nbformat": 4, "nbformat_minor": 5}
+    return json.dumps(content, indent=1, ensure_ascii=False) + "\n"
+
+
 def build() -> str:
     cells = [markdown(INTRO), code(SETUP), markdown("## The code\n\nThese cells only write files.")]
     cells += [code(f"%%writefile {f}\n" + (ROOT / f).read_text("utf-8").rstrip()) for f in FILES]
     cells += [markdown("## Quick check"), code(QUICK), markdown(GUARD), code(FULL)]
     cells += [markdown("## Download the results"), code(SAVE)]
-    for number, cell in enumerate(cells):
-        cell["id"] = f"cell-{number}"
-    metadata = {
-        "accelerator": "GPU",
-        "colab": {"gpuType": "T4", "provenance": []},
-        "kernelspec": {"display_name": "Python 3", "name": "python3"},
-        "language_info": {"name": "python"},
-    }
-    notebook = {"cells": cells, "metadata": metadata, "nbformat": 4, "nbformat_minor": 5}
-    return json.dumps(notebook, indent=1, ensure_ascii=False) + "\n"
+    return notebook(cells, {"accelerator": "GPU", "colab": {"gpuType": "T4", "provenance": []}})
 
 
 if __name__ == "__main__":

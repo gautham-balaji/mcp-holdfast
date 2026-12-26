@@ -1,6 +1,6 @@
 """Rates from small samples need an interval, or they look more certain than they are."""
 
-from math import sqrt
+from math import comb, sqrt
 
 
 def interval(hits: int, total: int, z: float = 1.96) -> tuple[float, float]:
@@ -18,3 +18,9 @@ def describe(hits: int, total: int) -> str:
         return "no cases"
     low, high = interval(hits, total)
     return f"{hits} of {total} ({hits / total:.0%}, 95% interval {low:.0%} to {high:.0%})"
+
+
+def sign_test(first_only: int, second_only: int) -> float:
+    """How likely a split at least this uneven is by chance (exact, two-sided)."""
+    n, k = first_only + second_only, max(first_only, second_only)
+    return min(1.0, 2 * sum(comb(n, i) for i in range(k, n + 1)) / 2**n)

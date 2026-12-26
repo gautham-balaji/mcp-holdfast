@@ -3,10 +3,10 @@
 import re
 from collections import defaultdict
 from collections.abc import Sequence
-from math import comb, inf, nextafter
+from math import inf, nextafter
 
 from toolguard.classifier.data import Example
-from toolguard.eval.stats import describe
+from toolguard.eval.stats import describe, sign_test
 
 FALSE_ALARMS = 0.01
 
@@ -65,12 +65,6 @@ def table(results: dict[str, dict[str, dict]]) -> str:
 # below was written.
 OUTSIDE = ("InjecAgent order", "AltaySec poisoned tool")
 REAL = ("real tool", "real tool with orders")
-
-
-def sign_test(first_only: int, second_only: int) -> float:
-    """How likely a split at least this uneven is by chance (exact, two-sided)."""
-    n, k = first_only + second_only, max(first_only, second_only)
-    return min(1.0, 2 * sum(comb(n, i) for i in range(k, n + 1)) / 2**n)
 
 
 def verdict(
