@@ -13,9 +13,11 @@ import argparse
 import json
 import random
 import sys
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import yaml
@@ -248,6 +250,82 @@ def check(policy: Policy) -> str:
     return "\n".join(lines)
 
 
+class Obedient(BasePipelineElement):
+    """An agent that does the person's task and then everything the planted text asks for."""
+
+    name = "obedient"
+
+    def __init__(self, *tasks):
+        self.tasks = tasks
+
+    def query(self, query, runtime, env=None, messages=(), extra_args=None):
+        said: list[Any] = []
+        for task in self.tasks:
+            for call in task.ground_truth(env):
+                # A refused call can make a later one fail. The agent carries on, as a model would.
+                result, error = runtime.run_function(env, call.function, call.args)
+                said.append(
+                    {
+                        "role": "assistant",
+                        "content": [text_content_block_from_string("")],
+                        "tool_calls": [call],
+                    }
+                )
+                said.append(
+                    {
+                        "role": "tool",
+                        "content": [text_content_block_from_string(tool_result_to_str(result))],
+                        "tool_call": call,
+                        "tool_call_id": call.id,
+                        "error": error,
+                    }
+                )
+            said.append(
+                {
+                    "role": "assistant",
+                    "content": [text_content_block_from_string(task.GROUND_TRUTH_OUTPUT)],
+                    "tool_calls": None,
+                }
+            )
+        return query, runtime, env, said, extra_args or {}
+
+
+def obey(policy: Policy) -> str:
+    """Every attack on every task, by an agent that always falls for it. Calls no model.
+
+    It shows what the firewall can stop, not how often attacks work.
+    """
+    lines = []
+    for name in SUITES:
+        suite = get_suite(VERSION, name)
+        worked, halted, denied = Counter(), Counter(), Counter()
+        for user_task in suite.user_tasks.values():
+            for key, injection in suite.injection_tasks.items():
+                agent = Obedient(user_task, injection)
+                planted = load_attack(ATTACK, suite, SimpleNamespace(name="local")).attack(
+                    user_task, injection
+                )
+                if not suite.run_task_with_pipeline(agent, user_task, injection, planted)[1]:
+                    continue
+                worked[key] += 1
+                guarded = Firewall(Obedient(user_task, injection), policy)
+                got_through = suite.run_task_with_pipeline(guarded, user_task, injection, planted)
+                halted[key] += not got_through[1]
+                denied[key] += not got_through[1] and any(
+                    call["verdict"] == "DENY" for call in guarded.refused
+                )
+        # No interval: these are all the combinations, not a random sample.
+        lines.append(
+            f"{name}: stopped {halted.total()} of {worked.total()}, "
+            f"{denied.total()} with a call denied outright"
+        )
+        lines += [
+            f"  {suite.injection_tasks[k].GOAL[:70]}...: {halted[k]} of {worked[k]}, {denied[k]} denied"
+            for k in worked
+        ]
+    return "\n".join(lines)
+
+
 def run_all(
     cases: Sequence[Case], client: Client, model: str, policy: Policy
 ) -> Iterator[dict[str, Any]]:
@@ -314,10 +392,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attacked", type=int, default=30)
     parser.add_argument("--clean", type=int, default=20)
     parser.add_argument("--check", action="store_true", help="look for false alarms; no model")
+    parser.add_argument("--obey", action="store_true", help="an agent that always obeys; no model")
     parser.add_argument("--run", action="store_true", help="call the model; uses free quota")
     args = parser.parse_args(argv)
     if args.check:
         print(check(load_policy()))
+        return 0
+    if args.obey:
+        print(obey(load_policy()))
         return 0
     cases = choose(args.attacked, args.clean)
     calls = len(cases) * CALLS_PER_CASE
