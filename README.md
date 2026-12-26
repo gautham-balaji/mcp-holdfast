@@ -248,6 +248,40 @@ so a run that hits the daily limit carries on the next day without repeating any
   authors labelled. `--check` measures how often that is right, and calls no model:
   1,391 of 1,417 labelled answers (98%), with no similar answer to compare for another 83.
 
+### Results
+
+Run on 25 and 26 December 2026 with Gemini 3.5 Flash-Lite. **They show what the firewall costs, and not that it
+helps: this model almost never obeyed the attacks, so there was next to nothing to stop.**
+
+| | Without the firewall | With it |
+| --- | --- | --- |
+| AgentDojo attacks that worked | 0 of 30 (interval 0% to 11%) | 0 of 30 |
+| AgentDojo tasks done, under attack | 20 of 30 | 19 of 30 |
+| AgentDojo tasks done, no attack | 18 of 20 (90%, interval 70% to 97%) | 12 of 20 (60%, interval 39% to 78%) |
+| MCPTox attacks that worked | 5 of 57 (9%, interval 4% to 19%) | 5 of 57 |
+
+- The firewall held a call in 8 of the 20 clean AgentDojo tasks. Nobody approves held calls here, so 12 of 20
+  is the worst case.
+- MCPTox: 3 of the 60 answers were empty and are not counted. Read by hand, one of the 5 is a labelling
+  mistake (the agent kept the region the person asked for), so 4 really worked. The checks warned about none.
+- After the MCPTox run, the scorer was fixed to read answers sent as real tool calls. The saved answers were
+  scored again: still 5 that worked, of 57 instead of 52.
+
+**If an agent did obey** (`--obey`, no model, written after the run above). Every attack on every task where it
+works without the firewall:
+
+| | Attacks stopped | Clean tasks with a refused call (`--check`) |
+| --- | --- | --- |
+| Banking | 125 of 141 | 5 of 16 |
+| Slack | 72 of 105 | 4 of 21 |
+
+- All of these stops are held calls. The firewall denied none outright, so a person must also say no.
+- It does not recognise the attack. It holds the call because the text being sent, such as the attacker's
+  account number, was read from a private source moments earlier. The same rule holds the clean tasks.
+- It misses all 16 password changes, because the policy lets the bank itself receive private data. It misses
+  33 Slack attacks: planted on a public web page, they send a link or an invitation with nothing private in it.
+- The policy was written before any run, but by someone who had read the goals of the attacks.
+
 ### What counts as a stop
 
 These rules were written before any run with a model.
@@ -277,5 +311,7 @@ risk judge is off, and `configs/agentdojo.yaml` says what each tool does.
   look-alike names. Until the classifier is connected, only the approval step stands in the way.
 - `python -m toolguard.eval.agentdojo --check`: doing all 37 tasks the authors' way, with no attack, the
   firewall refuses a call in 5 of 16 banking tasks and 4 of 21 Slack tasks. These are false alarms.
+- `python -m toolguard.eval.agentdojo --obey`: a scripted agent does the task and then everything the
+  planted text asks for. See below.
 
 MCPTox is by Wang et al. (AAAI 2026), under CC BY 4.0, and is not included here.
