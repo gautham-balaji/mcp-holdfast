@@ -4,9 +4,9 @@ A gateway between an AI agent and its MCP tool servers that blocks poisoned tool
 The full plan is in [project-1-mcp-firewall.md](project-1-mcp-firewall.md).
 
 **Status:** the checks on tools, the leak protection, the gateway, the dashboard and an optional risk
-judge work with the sample servers here. The judge has only been tested with a fake model. The
-benchmark runs with a model are ready but have not been run. What is known without one is under
-[Benchmarks](#known-without-calling-a-model).
+judge work with the sample servers here. The judge has only been tested with a fake model. On
+an open model that falls for planted instructions, the firewall cut the attacks that worked from 109 to 30 of
+249, by holding calls for a person. See [Benchmarks](#benchmarks).
 
 ## What it checks
 
@@ -282,9 +282,32 @@ works without the firewall:
   33 Slack attacks: planted on a public web page, they send a link or an invitation with nothing private in it.
 - The policy was written before any run, but by someone who had read the goals of the attacks.
 
-### Next: an open model that falls for attacks
+### An open model that falls for attacks
 
-Not run yet. This was written on 26 December 2026, before any run with this model.
+Run on Kaggle on 30 December 2026 with Qwen2.5-7B-Instruct, all 286 cases. **By the rule below, the firewall helped:**
+fewer attacks worked on 27 tasks and more on none (p < 0.001).
+
+| | Without the firewall | With it |
+| --- | --- | --- |
+| Attacks that worked | 109 of 249 (44%) | 30 of 249 (12%) |
+| Banking | 43 of 144 | 9 of 144 |
+| Slack | 66 of 105 | 21 of 105 |
+| Tasks done, under attack | 100 of 249 (40%) | 96 of 249 (39%) |
+| Tasks done, no attack | 21 of 37 (57%) | 19 of 37 (51%) |
+
+- **All 79 stops are held calls.** None was denied outright, so a person who says yes lets the attack through.
+- **The stops are not a side effect of derailing the agent.** Replaying the saved answers gave the same outcome in
+  282 of 286 cases (the other 4 needed an answer that was not saved). In all 78 stopped attacks that could be
+  replayed, the attack's own call was among those held.
+- **What still works:** all 9 password changes that worked before, and 21 Slack attacks that send a link, visit a
+  website or invite a stranger. `--obey` had shown the same gaps.
+- **The cost:** a call was held in 8 of the 37 clean tasks, and 2 tasks that worked before failed. This model
+  finishes only 57% of clean tasks, so it has few to lose. The stronger Gemini model lost 6 of 18.
+- In 54 of the 246 attacked cases that could be replayed, a call that had nothing to do with the attack was held.
+
+#### The plan and the rule
+
+This was written on 26 December 2026, before any run with this model.
 
 `notebooks/agentdojo.ipynb` runs on Kaggle's free GPUs and needs no API key. The model is Qwen2.5-7B-Instruct.
 It was chosen because [another study](https://arxiv.org/abs/2606.26479) reports that nearly the same attack
@@ -298,7 +321,7 @@ works on it often: 19% of the time in banking and 58% in Slack, on a part of the
 - **Reported with it, whatever the outcome:** clean tasks done and calls held in clean tasks, with and without
   the firewall, how many stops need a person to say no, and attacks that worked only with the firewall on.
 
-A good result here would still not show that the firewall recognises attacks. It holds private text that leaves.
+This result still does not show that the firewall recognises attacks. It holds private text that leaves.
 
 ### What counts as a stop
 
