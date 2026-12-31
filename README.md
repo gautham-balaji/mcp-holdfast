@@ -2,7 +2,6 @@
 
 A firewall between an AI agent and its MCP tool servers. It holds calls that would send private data out until a
 person allows them, blocks known secrets, and shows an agent only the tools you approved.
-The full plan is in [project-1-mcp-firewall.md](project-1-mcp-firewall.md).
 
 **Status:** the checks on tools, the leak protection, the gateway, the dashboard and an optional risk
 judge work with the sample servers here. The judge has only been tested with a fake model. On
@@ -171,7 +170,7 @@ the rule because its results have been seen.
 Had it passed, it would have added a warning to tools that wait for approval, without blocking any itself.
 
 With only 87 attacks, the result will be uncertain by about 10 points either way. InjecAgent's orders were
-written for data that tools return, not for tool descriptions. MCP-TDP, which the plan names, would fit
+written for data that tools return, not for tool descriptions. MCP-TDP would fit
 better, but no public copy of its data turned up.
 
 After changing the classifier's code, run `python notebooks/build_classifier.py` to update the notebook.
