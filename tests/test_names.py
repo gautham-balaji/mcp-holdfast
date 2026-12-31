@@ -1,7 +1,7 @@
 import pytest
 
-from toolguard.registry.model import Verdict
-from toolguard.registry.names import check_charset, compare, edit_distance
+from mcp_holdfast.registry.model import Verdict
+from mcp_holdfast.registry.names import check_charset, compare, edit_distance
 
 
 @pytest.mark.parametrize(

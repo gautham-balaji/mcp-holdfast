@@ -8,11 +8,11 @@ from pathlib import Path
 
 from mcp import Client
 
-from toolguard import config
-from toolguard.client import list_all
-from toolguard.gateway.server import Gateway
-from toolguard.registry.check import check_tools
-from toolguard.registry.store import Store
+from mcp_holdfast import config
+from mcp_holdfast.client import list_all
+from mcp_holdfast.gateway.server import Gateway
+from mcp_holdfast.registry.check import check_tools
+from mcp_holdfast.registry.store import Store
 
 FAKE_KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
 

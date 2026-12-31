@@ -8,12 +8,12 @@ from pathlib import Path
 
 from mcp import Client
 
-from toolguard import config
-from toolguard.client import list_all
-from toolguard.dashboard.app import run
-from toolguard.gateway.server import Gateway
-from toolguard.registry.check import check_tools
-from toolguard.registry.store import Store
+from mcp_holdfast import config
+from mcp_holdfast.client import list_all
+from mcp_holdfast.dashboard.app import run
+from mcp_holdfast.gateway.server import Gateway
+from mcp_holdfast.registry.check import check_tools
+from mcp_holdfast.registry.store import Store
 
 DATABASE = Path("data/demo.db")
 CLEAN = ("files", "mail")

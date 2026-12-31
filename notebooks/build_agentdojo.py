@@ -6,16 +6,16 @@ from build_classifier import ROOT, code, markdown, notebook
 
 FILES = [
     "configs/agentdojo.yaml",
-    "toolguard/llm.py",
-    "toolguard/registry/confusables.py",
-    "toolguard/registry/model.py",
-    "toolguard/registry/normalise.py",
-    "toolguard/runtime/policy.py",
-    "toolguard/runtime/taint.py",
-    "toolguard/runtime/guard.py",
-    "toolguard/eval/stats.py",
-    "toolguard/eval/agentdojo.py",
-    "toolguard/eval/local.py",
+    "mcp_holdfast/llm.py",
+    "mcp_holdfast/registry/confusables.py",
+    "mcp_holdfast/registry/model.py",
+    "mcp_holdfast/registry/normalise.py",
+    "mcp_holdfast/runtime/policy.py",
+    "mcp_holdfast/runtime/taint.py",
+    "mcp_holdfast/runtime/guard.py",
+    "mcp_holdfast/eval/stats.py",
+    "mcp_holdfast/eval/agentdojo.py",
+    "mcp_holdfast/eval/local.py",
 ]
 
 INTRO = """# Does the firewall help an agent that falls for attacks?
@@ -26,7 +26,7 @@ firewall: every attack on every task. The rule for the result was fixed beforeha
 1. In the panel on the right, set *Accelerator* to **GPU T4 x2** and *Internet* to **On**. Both need a
    phone-verified Kaggle account.
 2. Choose **Save Version > Save & Run All**. It runs without the browser open.
-3. When it is done, download `toolguard-agentdojo.zip` from *Output*.
+3. When it is done, download `mcp-holdfast-agentdojo.zip` from *Output*.
 
 It should take 1 to 1.5 hours of GPU time. That is an estimate, not a measurement. It starts no new
 cases after 2 hours, so it should end before 3. No API key is needed. The model (15 GB) downloads to
@@ -40,7 +40,7 @@ assert torch.cuda.device_count() == 2, "Set the accelerator to GPU T4 x2."
 os.makedirs("/kaggle/working/code", exist_ok=True)
 %cd /kaggle/working/code
 os.makedirs("configs", exist_ok=True)
-for folder in ("toolguard", "toolguard/registry", "toolguard/runtime", "toolguard/eval"):
+for folder in ("mcp_holdfast", "mcp_holdfast/registry", "mcp_holdfast/runtime", "mcp_holdfast/eval"):
     os.makedirs(folder, exist_ok=True)
     open(f"{folder}/__init__.py", "w").close()"""
 
@@ -53,7 +53,7 @@ BENCH = "/tmp/bench/bin/python"
 subprocess.run([sys.executable, "-m", "uv", "pip", "install", "-q", "--python", BENCH,
                 "agentdojo==0.1.35", "openai==3.76.1", "pydantic==2.14.4"], check=True)
 # Needs no model. It fails here, before the long downloads, if the benchmark can't start.
-subprocess.run([BENCH, "-m", "toolguard.eval.agentdojo", "--check"], check=True)
+subprocess.run([BENCH, "-m", "mcp_holdfast.eval.agentdojo", "--check"], check=True)
 subprocess.run([*PIP, "vllm==0.35.0"], check=True)"""
 
 SERVE = """import time, urllib.request
@@ -83,12 +83,12 @@ if server.poll() is not None:
     print(open("/kaggle/working/model.log").read()[-4000:])
     raise RuntimeError("The model did not start. The end of its log is above.")"""
 
-QUICK = """subprocess.run([BENCH, "-m", "toolguard.eval.local", "--only", "8", "--out", "quick"], check=True)"""
+QUICK = """subprocess.run([BENCH, "-m", "mcp_holdfast.eval.local", "--only", "8", "--out", "quick"], check=True)"""
 
 FULL = """import shutil
 
 try:
-    ended = subprocess.run([BENCH, "-m", "toolguard.eval.local", "--out", "results",
+    ended = subprocess.run([BENCH, "-m", "mcp_holdfast.eval.local", "--out", "results",
                             "--max-hours", "2"])
     # Not raised, so that Kaggle keeps the output.
     if ended.returncode:
@@ -97,7 +97,7 @@ finally:
     server.terminate()
     os.makedirs("results", exist_ok=True)
     shutil.copy("/kaggle/working/model.log", "results")
-    shutil.make_archive("/kaggle/working/toolguard-agentdojo", "zip", "results")"""
+    shutil.make_archive("/kaggle/working/mcp-holdfast-agentdojo", "zip", "results")"""
 
 
 def build() -> str:

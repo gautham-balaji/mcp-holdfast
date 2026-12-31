@@ -2,8 +2,15 @@ import json
 
 import pytest
 
-from toolguard.judge.judge import INSTRUCTIONS, Judge, JudgeSettings, Opinion, parse, read_opinion
-from toolguard.llm import ModelError
+from mcp_holdfast.judge.judge import (
+    INSTRUCTIONS,
+    Judge,
+    JudgeSettings,
+    Opinion,
+    parse,
+    read_opinion,
+)
+from mcp_holdfast.llm import ModelError
 
 SETTINGS = JudgeSettings("gemini-3.5-flash-lite", "Email the team the meeting time")
 

@@ -1,9 +1,9 @@
 import pytest
 from helpers import tool
 
-from toolguard.registry.check import check_tools
-from toolguard.registry.model import ToolDef, Verdict
-from toolguard.registry.store import ApprovalError, Store
+from mcp_holdfast.registry.check import check_tools
+from mcp_holdfast.registry.model import ToolDef, Verdict
+from mcp_holdfast.registry.store import ApprovalError, Store
 
 
 @pytest.fixture

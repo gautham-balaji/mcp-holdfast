@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from toolguard.cli import main, safe
+from mcp_holdfast.cli import main, safe
 
 ROOT = Path(__file__).parent.parent
 

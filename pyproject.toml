@@ -1,5 +1,5 @@
 [project]
-name = "toolguard"
+name = "mcp-holdfast"
 version = "0.1.0"
 description = "Firewall for MCP tools: checks tool definitions before an agent sees them"
 requires-python = ">=3.11"
@@ -10,17 +10,17 @@ bench = ["agentdojo==0.1.35"]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
-toolguard = "toolguard.cli:main"
+mcp-holdfast = "mcp_holdfast.cli:main"
 
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["toolguard*"]
+include = ["mcp_holdfast*"]
 
 [tool.setuptools.package-data]
-"toolguard.dashboard" = ["static/*"]
+"mcp_holdfast.dashboard" = ["static/*"]
 
 [tool.ruff]
 line-length = 100

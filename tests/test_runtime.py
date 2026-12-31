@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-from toolguard.registry.model import Verdict
-from toolguard.runtime.guard import Guard
-from toolguard.runtime.policy import Policy, parse
-from toolguard.runtime.taint import find_secrets
+from mcp_holdfast.registry.model import Verdict
+from mcp_holdfast.runtime.guard import Guard
+from mcp_holdfast.runtime.policy import Policy, parse
+from mcp_holdfast.runtime.taint import find_secrets
 
 PRIVATE = (
     "Salary review, confidential. Priya Nair moves to grade seven with a raise of eleven percent "
@@ -209,7 +209,7 @@ def test_secret_patterns_skip_ordinary_text():
 
 
 def test_when_memory_is_full_every_outgoing_call_is_held(make, monkeypatch):
-    monkeypatch.setattr("toolguard.runtime.taint.MAX_REMEMBERED", 100)
+    monkeypatch.setattr("mcp_holdfast.runtime.taint.MAX_REMEMBERED", 100)
     guard = make()
     read(guard, "x" * 200)
     assert send(guard, "hello") is Verdict.ASK

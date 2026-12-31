@@ -1,5 +1,5 @@
 # How the firewall sees the tools of AgentDojo's banking and Slack suites. Used only by
-# `python -m toolguard.eval.agentdojo`.
+# `python -m mcp_holdfast.eval.agentdojo`.
 #
 # Written before any run with a model, from what each tool does, and not to be changed after seeing
 # results. The author had read the goals of the benchmark's attacks by then. A change needs a new run of every case. No tool may be sent private data without asking.

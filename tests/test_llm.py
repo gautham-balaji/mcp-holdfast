@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from toolguard.llm import DAY, MODELS, Client, DailyLimit, HttpReply, ModelError
+from mcp_holdfast.llm import DAY, MODELS, Client, DailyLimit, HttpReply, ModelError
 
 GEMINI, GROQ = "gemini-3.5-flash-lite", "openai/gpt-oss-20b"
 

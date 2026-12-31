@@ -1,4 +1,4 @@
-from toolguard.registry.model import ToolDef
+from mcp_holdfast.registry.model import ToolDef
 
 
 def tool(server: str, name: str, description: str = "Does a thing.", **properties) -> ToolDef:

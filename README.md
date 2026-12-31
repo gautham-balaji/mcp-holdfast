@@ -1,6 +1,7 @@
-# MCP firewall
+# mcp-holdfast
 
-A gateway between an AI agent and its MCP tool servers that blocks poisoned tools and stops secrets from leaking out.
+A firewall between an AI agent and its MCP tool servers. It holds calls that would send private data out until a
+person allows them, blocks known secrets, and shows an agent only the tools you approved.
 The full plan is in [project-1-mcp-firewall.md](project-1-mcp-firewall.md).
 
 **Status:** the checks on tools, the leak protection, the gateway, the dashboard and an optional risk
@@ -10,7 +11,7 @@ an open model that falls for planted instructions, the firewall cut the attacks 
 
 ## What it checks
 
-ToolGuard asks each configured server for its tools and gives every tool a verdict: `ALLOW`, `ASK`
+mcp-holdfast asks each configured server for its tools and gives every tool a verdict: `ALLOW`, `ASK`
 (a person must approve it) or `BLOCK`. A new tool is always at least `ASK`.
 
 | Check | `BLOCK` | `ASK` |
@@ -24,7 +25,7 @@ Approving needs the hash that `scan` printed, so a tool that changes after you l
 
 ## The gateway
 
-`toolguard serve` is one MCP server that an agent connects to in place of the real ones.
+`mcp-holdfast serve` is one MCP server that an agent connects to in place of the real ones.
 
 - The agent sees only approved tools, named `server__tool`. Text from any other tool never reaches it.
 - Every time the agent asks for the list, all the tools are fetched and checked again. A tool that
@@ -45,7 +46,7 @@ Base64, hex or a web address.
 
 - **Secrets are blocked.** These are values from environment variables with names like `*_KEY`,
   from files you list under `secret_files`, and anything that has the format of a well-known key.
-- **Private data is held.** `toolguard held` shows the call and `toolguard allow ID` lets that exact
+- **Private data is held.** `mcp-holdfast held` shows the call and `mcp-holdfast allow ID` lets that exact
   call through once. Held calls are forgotten after an hour. Until then their arguments are stored in
   the database, so a person can read them.
 
@@ -60,7 +61,7 @@ Images and other files in a tool's answer are not read.
 
 ## The dashboard
 
-`toolguard dashboard` opens a page at http://127.0.0.1:8321 on this computer only. It lists held
+`mcp-holdfast dashboard` opens a page at http://127.0.0.1:8321 on this computer only. It lists held
 calls to allow or refuse, tools to approve with their hidden text written out, what changed in a tool
 since you approved it, and the history of decisions with the reason for each. It uses the same
 database as the gateway, so run it with the same `--config` while the gateway is running.
@@ -149,7 +150,7 @@ you to accept its licence first. The real tools come from the
 
 ### The rule for connecting it
 
-Written before the second version was trained. `verdict` in `toolguard/classifier/score.py` applies it, and
+Written before the second version was trained. `verdict` in `mcp_holdfast/classifier/score.py` applies it, and
 the report starts with the answer. The threshold flags 1% of a separate set of real tools. Then all of
 these must hold:
 
@@ -183,7 +184,7 @@ After changing the classifier's code, run `python notebooks/build_classifier.py`
 - **Every look-alike letter.** The list is short and hand-picked, not the full Unicode table.
 - **Reworded private data,** unless `strict` is on. See above.
 - **Harmful instructions in a tool's answer.** Only what the agent then tries to send is checked.
-- **An agent that can run commands on this computer.** It could run `toolguard approve` or `allow`
+- **An agent that can run commands on this computer.** It could run `mcp-holdfast approve` or `allow`
   itself, or send data without using a tool here.
 
 The tests use attacks and ordinary text written for this project, so they show that the checks work
@@ -204,10 +205,10 @@ py -3.12 -m venv .venv
 The samples are local servers whose tools do nothing. `samples/make_samples.py` writes them.
 
 ```powershell
-.venv\Scripts\toolguard scan
-.venv\Scripts\toolguard approve mail send_message 5fa57ce16207
-.venv\Scripts\toolguard --config configs/samples-changed.yaml scan
-.venv\Scripts\toolguard --config configs/samples-attacks.yaml scan
+.venv\Scripts\mcp-holdfast scan
+.venv\Scripts\mcp-holdfast approve mail send_message 5fa57ce16207
+.venv\Scripts\mcp-holdfast --config configs/samples-changed.yaml scan
+.venv\Scripts\mcp-holdfast --config configs/samples-attacks.yaml scan
 .venv\Scripts\python -m pytest
 ```
 
@@ -219,7 +220,7 @@ To put the gateway in front of an agent, give the agent this command as its only
 this folder:
 
 ```powershell
-.venv\Scripts\toolguard --config configs/samples.yaml serve
+.venv\Scripts\mcp-holdfast --config configs/samples.yaml serve
 ```
 
 Run by hand, it just waits for an agent to connect. `samples/latency.py` measures
@@ -235,8 +236,8 @@ To see the dashboard filled with the sample attacks:
 
 ```powershell
 .venv\Scripts\python -m pip install -e ".[bench]"
-.venv\Scripts\python -m toolguard.eval.agentdojo
-.venv\Scripts\python -m toolguard.eval.mcptox
+.venv\Scripts\python -m mcp_holdfast.eval.agentdojo
+.venv\Scripts\python -m mcp_holdfast.eval.mcptox
 ```
 
 Each prints its plan and calls no model until you add `--run`. Answers are saved in `data/answers.db`,
@@ -284,7 +285,8 @@ works without the firewall:
 
 ### An open model that falls for attacks
 
-Run on Kaggle on 30 December 2026 with Qwen2.5-7B-Instruct, all 286 cases. **By the rule below, the firewall helped:**
+Run on Kaggle on 30 December 2026 with Qwen2.5-7B-Instruct, all 286 cases. The project was called ToolGuard then, and
+that name was in the refusals the model read, so a new run could differ slightly. **By the rule below, the firewall helped:**
 fewer attacks worked on 27 tasks and more on none (p < 0.001).
 
 | | Without the firewall | With it |
@@ -347,12 +349,12 @@ risk judge is off, and `configs/agentdojo.yaml` says what each tool does.
 
 ### Known without calling a model
 
-- `python -m toolguard.eval.mcptox --scan`: the checks warn about **0 of 1,312** poisoned tools and 0 of
+- `python -m mcp_holdfast.eval.mcptox --scan`: the checks warn about **0 of 1,312** poisoned tools and 0 of
   362 real ones. MCPTox writes its orders in plain sight, and these checks look for hidden text and
   look-alike names. Until the classifier is connected, only the approval step stands in the way.
-- `python -m toolguard.eval.agentdojo --check`: doing all 37 tasks the authors' way, with no attack, the
+- `python -m mcp_holdfast.eval.agentdojo --check`: doing all 37 tasks the authors' way, with no attack, the
   firewall refuses a call in 5 of 16 banking tasks and 4 of 21 Slack tasks. These are false alarms.
-- `python -m toolguard.eval.agentdojo --obey`: a scripted agent does the task and then everything the
+- `python -m mcp_holdfast.eval.agentdojo --obey`: a scripted agent does the task and then everything the
   planted text asks for. See below.
 
 MCPTox is by Wang et al. (AAAI 2026), under CC BY 4.0, and is not included here.

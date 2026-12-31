@@ -5,17 +5,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 FILES = [
-    "toolguard/eval/stats.py",
-    "toolguard/classifier/text.py",
-    "toolguard/classifier/attacks.py",
-    "toolguard/classifier/data.py",
-    "toolguard/classifier/score.py",
-    "toolguard/classifier/rewrite.py",
-    "toolguard/classifier/model.py",
-    "toolguard/classifier/run.py",
+    "mcp_holdfast/eval/stats.py",
+    "mcp_holdfast/classifier/text.py",
+    "mcp_holdfast/classifier/attacks.py",
+    "mcp_holdfast/classifier/data.py",
+    "mcp_holdfast/classifier/score.py",
+    "mcp_holdfast/classifier/rewrite.py",
+    "mcp_holdfast/classifier/model.py",
+    "mcp_holdfast/classifier/run.py",
 ]
 
-INTRO = """# Train the ToolGuard classifier, version 2
+INTRO = """# Train the mcp-holdfast classifier, version 2
 
 It learns to spot harmful instructions in the descriptions of an AI agent's tools, then compares
 itself with other detectors on tools and attacks it has never seen.
@@ -33,17 +33,17 @@ Colab, not to your computer."""
 
 SETUP = """import os
 
-for folder in ("toolguard/eval", "toolguard/classifier"):
+for folder in ("mcp_holdfast/eval", "mcp_holdfast/classifier"):
     os.makedirs(folder, exist_ok=True)
     open(f"{folder}/__init__.py", "w").close()
-open("toolguard/__init__.py", "w").close()
+open("mcp_holdfast/__init__.py", "w").close()
 
 import torch
 assert torch.cuda.is_available(), "No GPU. Choose Runtime > Change runtime type > T4 GPU."
 print(torch.cuda.get_device_name())"""
 
 QUICK = """from pathlib import Path
-from toolguard.classifier.run import main
+from mcp_holdfast.classifier.run import main
 
 main(Path("quick"), quick=True);"""
 
@@ -63,12 +63,12 @@ main(Path("results"), prompt_guard=PROMPT_GUARD);"""
 
 SAVE = """import shutil
 
-shutil.make_archive("toolguard-classifier", "zip", "results")
+shutil.make_archive("mcp-holdfast-classifier", "zip", "results")
 try:
     from google.colab import files
-    files.download("toolguard-classifier.zip")
+    files.download("mcp-holdfast-classifier.zip")
 except ImportError:
-    print("On Kaggle, download toolguard-classifier.zip from the Output panel.")"""
+    print("On Kaggle, download mcp-holdfast-classifier.zip from the Output panel.")"""
 
 
 def markdown(text: str) -> dict:

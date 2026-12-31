@@ -9,13 +9,13 @@ import pytest
 import yaml
 from mcp import Client, StdioServerParameters
 
-from toolguard import config
-from toolguard.cli import main
-from toolguard.client import list_all
-from toolguard.gateway.server import Gateway
-from toolguard.judge.judge import Judge, JudgeSettings
-from toolguard.registry.check import check_tools
-from toolguard.registry.store import Store
+from mcp_holdfast import config
+from mcp_holdfast.cli import main
+from mcp_holdfast.client import list_all
+from mcp_holdfast.gateway.server import Gateway
+from mcp_holdfast.judge.judge import Judge, JudgeSettings
+from mcp_holdfast.registry.check import check_tools
+from mcp_holdfast.registry.store import Store
 
 ROOT = Path(__file__).parent.parent
 SAMPLES = ROOT / "samples"
@@ -107,7 +107,7 @@ def test_only_approved_tools_get_through(setup, tmp_path):
 
 
 def gateway_tools(raw):
-    from toolguard.registry.model import ToolDef
+    from mcp_holdfast.registry.model import ToolDef
 
     return [ToolDef("mail", definition) for definition in json.loads(raw)]
 
@@ -117,7 +117,7 @@ def test_over_stdio_as_an_agent_would_run_it(setup):
     settings = config.load(path)
     store = Store(settings.database)
     approve_all(settings, store, "files")
-    args = ["-m", "toolguard.cli", "--config", str(path), "serve"]
+    args = ["-m", "mcp_holdfast.cli", "--config", str(path), "serve"]
 
     async def run():
         async with Client(StdioServerParameters(command=sys.executable, args=args)) as agent:

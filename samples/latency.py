@@ -10,9 +10,9 @@ from pathlib import Path
 import yaml
 from mcp import Client, StdioServerParameters
 
-from toolguard.client import list_all
-from toolguard.registry.check import check_tools
-from toolguard.registry.store import Store
+from mcp_holdfast.client import list_all
+from mcp_holdfast.registry.check import check_tools
+from mcp_holdfast.registry.store import Store
 
 HERE = Path(__file__).parent
 CALLS = 1000
@@ -32,7 +32,7 @@ async def main() -> None:
         path = Path(folder) / "config.yaml"
         servers = {"files": {"command": sys.executable, "args": args}}
         path.write_text(yaml.safe_dump({"database": str(database), "servers": servers}), "utf-8")
-        serve = ["-m", "toolguard.cli", "--config", str(path), "serve"]
+        serve = ["-m", "mcp_holdfast.cli", "--config", str(path), "serve"]
         gateway = StdioServerParameters(command=sys.executable, args=serve)
 
         times: dict[str, list[float]] = {"direct": [], "gateway": []}

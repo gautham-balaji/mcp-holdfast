@@ -5,8 +5,8 @@ from random import Random
 
 import pytest
 
-from toolguard.classifier import attacks, data, rewrite, score
-from toolguard.classifier.text import render
+from mcp_holdfast.classifier import attacks, data, rewrite, score
+from mcp_holdfast.classifier.text import render
 
 SCHEMA = {
     "type": "object",

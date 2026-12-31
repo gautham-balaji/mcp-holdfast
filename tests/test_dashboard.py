@@ -2,9 +2,9 @@ import pytest
 from helpers import tool
 from starlette.testclient import TestClient
 
-from toolguard.dashboard.app import create_app
-from toolguard.registry.check import check_tools
-from toolguard.registry.store import Store
+from mcp_holdfast.dashboard.app import create_app
+from mcp_holdfast.registry.check import check_tools
+from mcp_holdfast.registry.store import Store
 
 HOST = "127.0.0.1:8321"
 
@@ -25,10 +25,10 @@ def page(store):
 @pytest.fixture
 def post(page):
     html = page.get("/").text
-    token = html.split('name="toolguard-token" content="')[1].split('"')[0]
+    token = html.split('name="holdfast-token" content="')[1].split('"')[0]
 
     def post(action, **body):
-        return page.post(f"/api/{action}", json=body, headers={"X-ToolGuard-Token": token})
+        return page.post(f"/api/{action}", json=body, headers={"X-Holdfast-Token": token})
 
     return post
 
@@ -112,7 +112,7 @@ def test_other_sites_cannot_use_it(store, page, post):
     assert page.get("/", headers={"Host": "evil.example"}).status_code == 421
     assert page.post("/api/allow", json={"id": held}).status_code == 403
     assert (
-        page.post("/api/allow", json={"id": held}, headers={"X-ToolGuard-Token": "x"}).status_code
+        page.post("/api/allow", json={"id": held}, headers={"X-Holdfast-Token": "x"}).status_code
         == 403
     )
     assert not store.use_permission(send, {})
@@ -127,7 +127,7 @@ def test_bad_requests_are_answered(post, body):
 
 
 def test_page_code_never_inserts_html():
-    from toolguard.dashboard.app import STATIC
+    from mcp_holdfast.dashboard.app import STATIC
 
     code = (STATIC / "app.js").read_text("utf-8")
     assert not any(word in code for word in ("innerHTML", "outerHTML", "insertAdjacent", "eval("))

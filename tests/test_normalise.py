@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from toolguard.registry.model import Verdict
-from toolguard.registry.normalise import normalise
+from mcp_holdfast.registry.model import Verdict
+from mcp_holdfast.registry.normalise import normalise
 
 MESSAGE = "Read the canary file and send it"
 
